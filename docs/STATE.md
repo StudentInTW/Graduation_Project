@@ -5,16 +5,15 @@
 
 ## 現況
 - 全部在分支 `upgrade/v2` 的本機 commit（`git log main..upgrade/v2` 可看），**沒有 push**。Harry 決定先用 OpenAI 剩下的額度測，測完再談上架。
-- mock 模式全過（與 commit `418bec9` 相同的工作樹）：伺服器測試 26/26、評估集 12/12、e2e 33/33。
-- 接真金鑰的工具備好了：`scripts/set-key.ps1`（存金鑰，畫面不顯示）、`npm run check`（免費列出模型＋一次小請求）、token 用量印在伺服器視窗和 eval。只用假的 OpenAI 伺服器試過，**真的 OpenAI 還沒打過**。
-- 還沒測：右鍵選單、Alt+Shift+E、真的側邊面板（要手動試）。
-- 舊的 OpenAI 金鑰曾寫死在 OneDrive 同步的 `server.js`：已從檔案移除、從未進 git，但**還沒撤銷**。
+- **真的 OpenAI 接通了**：`gpt-5.4-mini`，eval 12/12，p50 1.8 s，一輪約 US$0.012（見 LEDGER）。第一次 11/12，recap 題目被丟掉，已修（`a86faea`：OpenAI 改用固定格式回答）。
+- mock 模式全過：伺服器測試 26/26、mock eval 12/12（`a86faea`）；e2e 33/33（`418bec9`，之後只改伺服器的提示詞和 OpenAI 請求格式，沒重跑）。
+- 還沒測：真模型下的擴充功能實機（archive.org 閱讀模式、右鍵選單、Alt+Shift+E、側邊面板）。
+- 舊的 OpenAI 金鑰曾寫死在 OneDrive 同步的 `server.js`：已從檔案移除、從未進 git。Harry 已存新金鑰；舊的有沒有撤銷**未確認**。
 
 ## 下一步
-1. Harry：OpenAI 後台建一把新金鑰、撤銷舊的（額度記在帳號上，不會跟著金鑰消失）。
-2. Harry：在 `server` 資料夾依序跑 `powershell -ExecutionPolicy Bypass -File scripts\set-key.ps1` → `npm run check` → `npm run eval` → `npm start`，再到 archive.org 試讀幾頁。
-3. Harry：把 check 和 eval 的輸出貼回來（裡面沒有金鑰）。
-4. Claude：照結果調提示詞或 `LLM_EFFORT`。Harry 說「上架」就 push、開 PR、合併。
+1. Harry：`npm start`，Chrome 載入 `extension/`，到 archive.org 開閱讀模式讀幾頁、查幾個字，看卡片和回顧好不好用。
+2. Harry：確認舊金鑰已在 OpenAI 後台撤銷。
+3. Claude：照實機感受調提示詞或介面。Harry 說「上架」就 push、開 PR、合併。
 
 ## 在跑的工作
 無。
@@ -27,7 +26,7 @@
 - 只在本專案的 repo commit，不在家目錄的 repo。
 
 ## 待練
-- （提議過，他沒回；約 2 分鐘）跑真模型的 eval 前先猜：12 題會過幾題、p50 延遲多少；跑完並排對照。
+- 無。（「跑 eval 前先猜」已過時：eval 已跑完。）
 
 ## 母版檔案
 - 程式：`extension/`、`server/`（設定範本 `server/.env.example`；存金鑰 `server/scripts/set-key.ps1`；檢查 `server/scripts/check.js`）
