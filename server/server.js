@@ -45,13 +45,14 @@ export function createServer(env = process.env) {
     const started = Date.now();
     const origin = req.headers.origin;
     const { pathname } = new URL(req.url, 'http://localhost');
+    let note = ''; // what this request cost, for the log
     const send = (status, data) => {
       if (res.writableEnded || res.destroyed) return;
       const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
       if (origin && originOk(origin)) Object.assign(headers, cors(origin));
       res.writeHead(status, headers);
       res.end(JSON.stringify(data));
-      if (env.LOG !== 'off') console.log(`${new Date().toTimeString().slice(0, 8)} ${req.method} ${pathname} ${status} ${Date.now() - started}ms`);
+      if (env.LOG !== 'off') console.log(`${new Date().toTimeString().slice(0, 8)} ${req.method} ${pathname} ${status} ${Date.now() - started}ms${note}`);
     };
     const fail = (status, code, message) => send(status, { error: { code, message } });
 
@@ -77,9 +78,13 @@ export function createServer(env = process.env) {
       const body = await readJson(req, 300_000);
       const key = `${task}:${JSON.stringify(body)}`;
       const cached = cache.get(key);
-      if (cached) return send(200, cached);
+      if (cached) {
+        note = ' · cached';
+        return send(200, cached);
+      }
       if (!allowCall()) return fail(429, 'rate_limited', 'Too many requests in the last minute. Wait a moment.');
-      const result = await runTask(llm, task, body, { signal: ctl.signal });
+      const onUsage = (u) => (note = ` · ${u.input} in + ${u.output} out tokens`);
+      const result = await runTask(llm, task, body, { signal: ctl.signal, onUsage });
       if (!result._degraded) cache.set(key, result);
       send(200, result);
     } catch (e) {

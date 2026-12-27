@@ -33,12 +33,29 @@ docs/        架構與決策紀錄
 
 ## 換成真的 LLM
 
-```
-cd server
-copy .env.example .env      # macOS / Linux 用 cp
-```
+在 `server` 資料夾依序執行：
 
-編輯 `server/.env`，填三個值後重啟 `npm start`：
+1. 存金鑰。畫面不會顯示金鑰，只寫進 `server/.env`（已列入 `.gitignore`）。預設是 OpenAI；其他供應商加 `-Provider anthropic`、`gemini` 或 `openai-compatible`。
+
+   ```
+   powershell -ExecutionPolicy Bypass -File scripts\set-key.ps1
+   ```
+
+2. 檢查：先列出這把金鑰能用的模型（不花額度），再打一個小請求（幾百 token）。不確定模型名稱時，它會列出可以填的。
+
+   ```
+   npm run check
+   ```
+
+3. 跑評估集，12 題都過再用。最後一行印出總共用掉的 token。
+
+   ```
+   npm run eval
+   ```
+
+4. `npm start`。伺服器視窗每個請求都印出用了多少 token；重複的請求走快取，不花錢。
+
+也可以手動把 `.env.example` 複製成 `.env` 再填：
 
 | 供應商 | `LLM_PROVIDER` | 另外要填 |
 | --- | --- | --- |
@@ -47,20 +64,17 @@ copy .env.example .env      # macOS / Linux 用 cp
 | Google Gemini | `gemini` | `LLM_MODEL`、`LLM_API_KEY` |
 | 其他 OpenAI 相容服務（OpenRouter、Groq、DeepSeek、本機 Ollama／LM Studio…） | `openai-compatible` | `LLM_BASE_URL`、`LLM_MODEL`，需要的話 `LLM_API_KEY` |
 
-換完先跑評估集，12 題都過再用：
+選填：`LLM_EFFORT` 是推理型模型的思考量。空白時查字用 `low`、回顧用 `medium`；`off` 是不送；也可以填一個值套用到全部任務（例如 `minimal`）。模型不接受這個參數時，伺服器會自動拿掉再送一次。其他選項見 `.env.example`。
 
-```
-npm run eval
-```
-
-金鑰只放在 `server/.env`（已列入 `.gitignore`），擴充功能本身不碰金鑰。
+金鑰只放在 `server/.env`，擴充功能本身不碰金鑰。
 
 ## 測試
 
 | 指令 | 測什麼 |
 | --- | --- |
 | `cd server && npm test` | 伺服器與各供應商介面的單元／契約測試（不連網） |
-| `cd server && npm run eval` | 用目前設定的模型跑 12 個樣本，檢查格式與內容，印出延遲 p50／p90 |
+| `cd server && npm run check` | 用真金鑰前的檢查：設定、這把金鑰能用的模型（免費）、一次小請求 |
+| `cd server && npm run eval` | 用目前設定的模型跑 12 個樣本，檢查格式與內容，印出延遲 p50／p90；接真模型時也印出 token 用量 |
 | `node tools/e2e/run.mjs` | 真的 Chrome + 擴充功能 + mock 伺服器，跑查詢、閱讀模式、回顧、書庫、練習、斷線、v1 資料轉移；截圖存到 `tools/e2e/out/` |
 
 e2e 需要仍接受 `--load-extension` 的 Chrome（136 版以前、Chromium 或 Chrome for Testing），用 `CHROME=<chrome.exe 路徑>` 指定。

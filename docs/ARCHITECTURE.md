@@ -70,8 +70,13 @@ settings       { language, autoLookup, focusMinutes, theme, serverUrl }
 | `POST /api/recall` | 讀者寫的回想、各頁筆記 | 記得的、漏掉的、一句建議 |
 
 - `tasks.js`：每個任務的提示詞、JSON schema、驗證；模型回壞格式時退回安全的預設值並標 `_degraded`。
-- `llm/providers.js`：OpenAI、OpenAI 相容、Anthropic、Gemini 四種介面同一個 `complete()`；重試只在這一層（最多 3 次、指數退避加抖動、尊重 `Retry-After`），401／404 這類注定失敗的不重試；面板取消時一路取消到供應商。
-- `server.js`：只聽 `127.0.0.1`、檢查來源、每分鐘呼叫上限、300 筆快取、記錄不含內容的一行日誌。
+- `llm/providers.js`：OpenAI、OpenAI 相容、Anthropic、Gemini 四種介面同一個 `complete()`。
+  - 重試只在這一層：最多 3 次、指數退避加抖動、尊重 `Retry-After`。401／404 和額度用完這類注定失敗的不重試。
+  - 回答被 token 上限截斷時直接報錯（`llm_truncated`），不給空白卡片。
+  - OpenAI 推理型模型送 `reasoning_effort`；模型不接受某個選用參數時，自動拿掉重送，之後不再送。
+  - 每次呼叫回報 token 用量；面板取消時一路取消到供應商；供應商錯誤訊息裡的金鑰會先遮掉。
+- `scripts/set-key.ps1`：用 `Read-Host -AsSecureString` 存金鑰到 `.env`，畫面不顯示。`scripts/check.js`（`npm run check`）：設定 → 免費的模型清單 → 一次小請求。
+- `server.js`：只聽 `127.0.0.1`、檢查來源、每分鐘呼叫上限、300 筆快取、記錄不含內容的一行日誌（含 token 用量）。
 
 ## 安全
 

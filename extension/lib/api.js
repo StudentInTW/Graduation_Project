@@ -43,6 +43,10 @@ export function friendly(e) {
       return 'The model provider rejected the API key. Check LLM_API_KEY in server/.env.';
     case 'llm_model':
       return 'The provider does not know this model. Check LLM_MODEL in server/.env.';
+    case 'llm_quota':
+      return 'Your API credit is used up (or a spend limit was hit). Add credit, then try again.';
+    case 'llm_truncated':
+      return 'The answer was cut off. Set LLM_EFFORT=low in server/.env and restart the server.';
     case 'llm_rate_limit':
     case 'rate_limited':
       return 'Too many requests right now. Wait a minute and try again.';

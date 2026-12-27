@@ -1,5 +1,6 @@
 // Every LLM task in one file: input limits, prompt, output schema.
 // To change what the model is asked, edit this file only. Run `npm run eval` afterwards.
+// maxTokens is only a ceiling (you pay for what is used); reasoning models spend part of it thinking.
 import { coerce, extractJson } from './lib/json.js';
 
 const LANGUAGES = {
@@ -32,7 +33,7 @@ const pagesInput = (pages) =>
 
 export const TASKS = {
   explain: {
-    maxTokens: 1500,
+    maxTokens: 2000,
     effort: 'low',
     schema: obj({
       type: { type: 'string', enum: ['word', 'phrase', 'sentence', 'paragraph', 'entity'], default: 'sentence' },
@@ -57,7 +58,7 @@ JSON keys: type, headline, body, examples, related, ipa.`,
   },
 
   expand: {
-    maxTokens: 1500,
+    maxTokens: 2000,
     effort: 'low',
     schema: obj({ body: str(2500) }),
     input: (b) => ({ text: clip(b.text, 2000), type: clip(b.type, 20), context: clip(b.context, 800), language: b.language }),
@@ -79,7 +80,7 @@ JSON keys: body.`;
   },
 
   ask: {
-    maxTokens: 1500,
+    maxTokens: 2000,
     effort: 'low',
     schema: obj({ answer: str(3000) }),
     input: (b) => ({
@@ -101,7 +102,7 @@ JSON keys: answer.`,
   },
 
   digest: {
-    maxTokens: 1500,
+    maxTokens: 2000,
     effort: 'low',
     schema: obj({
       skip: { type: 'boolean' },
@@ -126,7 +127,7 @@ JSON keys: skip, gist, points, terms, question.`,
   },
 
   recap: {
-    maxTokens: 2500,
+    maxTokens: 6000,
     effort: 'medium',
     schema: obj({ title: str(80), overview: str(700), takeaways: arr(str(200), 4), questions: arr(qa, 3) }),
     input: (b) => ({
@@ -150,7 +151,7 @@ JSON keys: title, overview, takeaways, questions.`,
   },
 
   recall: {
-    maxTokens: 1200,
+    maxTokens: 2000,
     effort: 'low',
     schema: obj({ covered: arr(str(200), 3), missed: arr(str(200), 3), tip: str(220) }),
     input: (b) => ({ recall: clip(b.recall, 1500), language: b.language, pages: pagesInput(b.pages) }),
@@ -178,7 +179,7 @@ export class TaskError extends Error {
 }
 
 /** Run one task: validate input, ask the model, parse and coerce. Unparseable replies degrade to the raw text. */
-export async function runTask(llm, name, body = {}, { signal } = {}) {
+export async function runTask(llm, name, body = {}, { signal, onUsage } = {}) {
   const task = TASKS[name];
   if (!task) throw new TaskError(404, 'not_found', `Unknown task "${name}"`);
   const input = task.input(body && typeof body === 'object' ? body : {});
@@ -192,6 +193,7 @@ export async function runTask(llm, name, body = {}, { signal } = {}) {
     schema: task.schema,
     maxTokens: task.maxTokens,
     effort: task.effort,
+    onUsage,
     signal,
   });
   const parsed = extractJson(raw);
