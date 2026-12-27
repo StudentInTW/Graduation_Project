@@ -448,6 +448,10 @@ select:focus {
   gap: 8px;
 }
 
+.notice[data-tone="info"] {
+  border-left-color: var(--accent);
+}
+
 .notice[data-tone="bad"] {
   border-left-color: var(--bad);
 }

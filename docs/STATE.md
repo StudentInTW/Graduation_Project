@@ -6,13 +6,13 @@
 ## 現況
 - 全部在分支 `upgrade/v2` 的本機 commit（`git log main..upgrade/v2` 可看），**沒有 push**。Harry 決定先用 OpenAI 剩下的額度測，測完再談上架。
 - **真的 OpenAI 接通了**：`gpt-5.4-mini`，eval 12/12，p50 1.8 s，一輪約 US$0.012（見 LEDGER）。第一次 11/12，recap 題目被丟掉，已修（`a86faea`：OpenAI 改用固定格式回答）。
-- mock 模式全過：伺服器測試 26/26、mock eval 12/12（`a86faea`）；e2e 33/33（`418bec9`，之後只改伺服器的提示詞和 OpenAI 請求格式，沒重跑）。
-- 實機（Harry 用 **Edge**、筆電觸控板，2026-12-27）：側邊面板、連線綠點、archive.org 選句子出解釋卡片都正常（截圖）。**PDF 不行**：Edge 內建 PDF 檢視器裡選字沒反應，右鍵選單也沒有「Explain」。要支援 PDF 得做自己的閱讀頁（PDF.js），等 Harry 決定。
-- 還沒測：閱讀模式、回顧流程、Alt+Shift+E。
+- mock 模式全過：伺服器測試 26/26；e2e 46/46（含 13 項新的 PDF 檢查，PDF 閱讀頁的 commit）。
+- 實機（Harry 用 **Edge**、筆電觸控板，2026-12-27）：側邊面板、連線綠點、archive.org 選句子出解釋卡片都正常（截圖）。Edge 內建 PDF 檢視器裡選字、右鍵都沒反應 → Harry 同意後做了 **PDF 閱讀頁**（`extension/reader.html`，PDF.js 6.5.438 legacy 版，4.4 MB）：查詢、閱讀模式、回顧的頁面連結都能用，e2e 在 Chrome 122 驗過；**在 Edge 上還沒試**。
+- 還沒測：Edge 上的 PDF 閱讀頁、閱讀模式與回顧流程（真模型）、Alt+Shift+E、中文或掃描 PDF。
 - 舊的 OpenAI 金鑰曾寫死在 OneDrive 同步的 `server.js`：已從檔案移除、從未進 git。Harry 已存新金鑰；舊的有沒有撤銷**未確認**。
 
 ## 下一步
-1. Harry：`npm start`，Chrome 載入 `extension/`，到 archive.org 開閱讀模式讀幾頁、查幾個字，看卡片和回顧好不好用。
+1. Harry：在 `edge://extensions` 按擴充功能卡片上的重新載入（↻），開一個網路上的 PDF → 面板按「Open in PDF reader」；再用「Reading a PDF? Open it here」開電腦裡的 PDF。選字、Read 分頁的閱讀模式各試一次。
 2. Harry：確認舊金鑰已在 OpenAI 後台撤銷。
 3. Claude：照實機感受調提示詞或介面。Harry 說「上架」就 push、開 PR、合併。
 
@@ -30,7 +30,7 @@
 - 無。（「跑 eval 前先猜」已過時：eval 已跑完。）
 
 ## 母版檔案
-- 程式：`extension/`、`server/`（設定範本 `server/.env.example`；存金鑰 `server/scripts/set-key.ps1`；檢查 `server/scripts/check.js`）
+- 程式：`extension/`（PDF 閱讀頁 `reader.*`，PDF.js 在 `vendor/pdfjs/`，來源見其 README）、`server/`（設定範本 `server/.env.example`；存金鑰 `server/scripts/set-key.ps1`；檢查 `server/scripts/check.js`）
 - 驗收：`tools/e2e/run.mjs`；截圖在 `tools/e2e/out/`（不進 git）
 - 文件：`README.md`、`docs/ARCHITECTURE.md`、`docs/DECISIONS.md`、`docs/LEDGER.md`、`docs/log/2026-12.md`、`docs/log/verify_2026-12-27_v2.md`
 - v1 舊文件：`docs/v1/`（沒進 git）
@@ -44,3 +44,4 @@
 | check | `npm run check`：用真金鑰前的三步檢查（設定、模型清單、一次小請求） |
 | e2e | 用真的 Chrome 跑完整流程的驗收腳本 |
 | digest／recap／recall | 伺服器任務：每頁一行筆記／整段回顧／比對讀者的回想 |
+| PDF 閱讀頁 | `extension/reader.html`：擴充功能自己的 PDF 檢視頁（瀏覽器內建的 PDF 檢視器擋住擴充功能） |

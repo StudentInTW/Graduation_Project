@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" data-reader="pdf">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PDF · Reading Helper</title>
+    <link rel="stylesheet" href="ui.css" />
+    <link rel="stylesheet" href="reader.css" />
+    <!-- The same lookup and reading-mode code that runs on web pages; it finds the pages below by their markup. -->
+    <script src="content.js"></script>
+    <script type="module" src="reader.js"></script>
+  </head>
+  <body class="reader-page">
+    <header class="reader-bar">
+      <button class="btn" id="openBtn" type="button">Open PDF…</button>
+      <input type="file" id="fileInput" accept="application/pdf,.pdf" hidden />
+      <span class="doc-name" id="docName"></span>
+      <span class="page-info" id="pageInfo" aria-live="polite"></span>
+      <div class="zoom" role="group" aria-label="Zoom">
+        <button class="icon-btn" id="zoomOut" type="button" aria-label="Zoom out" title="Zoom out">−</button>
+        <button class="btn ghost" id="zoomFit" type="button" title="Fit to width">Fit</button>
+        <button class="icon-btn" id="zoomIn" type="button" aria-label="Zoom in" title="Zoom in">+</button>
+      </div>
+    </header>
+    <main class="viewer" id="viewer" tabindex="-1"></main>
+    <section class="reader-start" id="start" hidden></section>
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+  </body>
+</html>

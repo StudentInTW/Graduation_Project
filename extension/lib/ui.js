@@ -102,6 +102,8 @@ export function timeAgo(iso) {
 
 /** Only web addresses are opened or linked; anything else (javascript:, data:, chrome:) becomes ''. */
 export const httpUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : '');
+// A page the reader was on: a web page, or a page in the helper's own PDF reader.
+export const pageUrl = (u) => httpUrl(u) || (typeof u === 'string' && u.startsWith(chrome.runtime.getURL('reader.html')) ? u : '');
 
 export const formatDate = (iso) => new Date(iso).toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' }); // same language as the UI
 

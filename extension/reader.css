@@ -1,0 +1,237 @@
+/* PDF reader page. Colours, buttons and toasts come from ui.css; this file only lays out the reader. */
+
+.reader-page {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface-3);
+}
+
+:root[data-theme="dark"] .reader-page {
+  background: #0e0f11;
+}
+
+.reader-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.doc-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.page-info {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.zoom {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.reader-page:not(.has-doc) .zoom {
+  visibility: hidden; /* nothing to zoom yet */
+}
+
+.zoom .icon-btn {
+  font-size: 18px;
+  line-height: 1;
+  color: var(--ink-2);
+}
+
+.zoom .btn.ghost[aria-pressed="true"] {
+  background: var(--accent-soft);
+}
+
+.zoom button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.viewer {
+  flex: 1;
+  overflow: auto;
+  scrollbar-gutter: stable; /* the scrollbar appearing must not change the width (that would re-fit and redraw) */
+  position: relative; /* page offsets are measured from here */
+  padding: 12px 24px 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  outline: none;
+}
+
+.pdf-page {
+  position: relative;
+  flex: none;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 18%), 0 4px 14px rgb(0 0 0 / 8%);
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+}
+
+.pdf-page canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* While a page is being drawn: its number, quietly. */
+.pdf-page:empty::after {
+  content: attr(data-label);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #b4b0a8;
+  font-size: 13px;
+}
+
+.pdf-page[data-failed]:empty::after {
+  content: attr(data-label) " could not be drawn";
+}
+
+/* PDF.js text layer: invisible text exactly over the printed words, so it can be selected.
+   Adapted from PDF.js's pdf_viewer.css (Apache-2.0, see vendor/pdfjs/LICENSE). */
+.textLayer {
+  color-scheme: only light;
+  position: absolute;
+  text-align: initial;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: CanvasText;
+  z-index: 0;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+
+.textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+}
+
+.textLayer > :not(.markedContent),
+.textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.textLayer .markedContent {
+  display: contents;
+}
+
+.textLayer span[role="img"] {
+  user-select: none;
+  cursor: default;
+}
+
+.textLayer ::selection {
+  background: rgb(51 85 204 / 28%);
+  color: transparent;
+}
+
+.textLayer br::selection {
+  background: transparent; /* line breaks sit at the page's corner; a selection across lines must not light it up */
+}
+
+/* Start screen: nothing open yet, opening, or something to fix. */
+.reader-start {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.start-card {
+  max-width: 460px;
+  padding: 32px 28px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  text-align: center;
+  color: var(--ink-2);
+}
+
+.start-card strong {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.start-card > .icon {
+  width: 32px;
+  height: 32px;
+  color: var(--muted);
+}
+
+.start-card[aria-busy="true"] > .icon {
+  animation: spin 1.6s linear infinite;
+}
+
+.start-card .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 6px;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+body.dropping::after {
+  content: "Drop the PDF to open it";
+  position: fixed;
+  inset: 12px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  color: var(--accent);
+  font-size: 18px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .start-card[aria-busy="true"] > .icon {
+    animation: none;
+  }
+}

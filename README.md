@@ -5,11 +5,12 @@
 - **查詢**：選一個字、片語或一段話，側邊面板立刻說明「在這一句裡是什麼意思」（會一併送出前後文）。
 - **閱讀模式**：每停留幾秒的一頁變成一行筆記；讀完先寫下記得什麼，再看回顧、要點和自我測驗題。
 - **書庫**：每本書的閱讀地圖、查過的字、每次回顧，以及混合的間隔複習（1 → 3 → 7 → 14 → 30 天）。
+- **PDF**：瀏覽器內建的 PDF 檢視器不讓擴充功能讀，所以 PDF 改在助手自己的閱讀頁開，查詢和閱讀模式跟 archive.org 一樣能用。分頁是 PDF 時面板會出現「Open in PDF reader」；電腦裡的檔案按「Reading a PDF? Open it here」再選檔或拖進去。掃描成圖片、沒有文字層的 PDF 只能看，不能查。
 
 ## 結構
 
 ```
-extension/   Chrome MV3 擴充功能（側邊面板、內容腳本、書庫頁）
+extension/   Chrome MV3 擴充功能（側邊面板、內容腳本、書庫頁、PDF 閱讀頁；vendor/pdfjs 是 Mozilla 的 PDF.js）
 server/      本機 Node 伺服器：零依賴，可切換 LLM 供應商，內建 mock 模式
 tools/e2e/   用真的 Chrome 跑整個流程的驗收腳本
 docs/        架構與決策紀錄
@@ -19,7 +20,7 @@ docs/        架構與決策紀錄
 
 ## 開始使用
 
-需要 Node.js 20.12 以上、Chrome 116 以上。
+需要 Node.js 20.12 以上、Chrome 116 以上（Edge 也可以：`edge://extensions` →「載入解壓縮」）。
 
 1. 啟動伺服器（沒有金鑰也能跑，會用 mock 模式回假答案）：
 
@@ -75,7 +76,7 @@ docs/        架構與決策紀錄
 | `cd server && npm test` | 伺服器與各供應商介面的單元／契約測試（不連網） |
 | `cd server && npm run check` | 用真金鑰前的檢查：設定、這把金鑰能用的模型（免費）、一次小請求 |
 | `cd server && npm run eval` | 用目前設定的模型跑 12 個樣本，檢查格式與內容，印出延遲 p50／p90；接真模型時也印出 token 用量 |
-| `node tools/e2e/run.mjs` | 真的 Chrome + 擴充功能 + mock 伺服器，跑查詢、閱讀模式、回顧、書庫、練習、斷線、v1 資料轉移；截圖存到 `tools/e2e/out/` |
+| `node tools/e2e/run.mjs` | 真的 Chrome + 擴充功能 + mock 伺服器，跑查詢、閱讀模式、回顧、書庫、練習、斷線、PDF 閱讀頁、v1 資料轉移；截圖存到 `tools/e2e/out/`。3000 埠要空著（先關掉 `npm start`） |
 
 e2e 需要仍接受 `--load-extension` 的 Chrome（136 版以前、Chromium 或 Chrome for Testing），用 `CHROME=<chrome.exe 路徑>` 指定。
 

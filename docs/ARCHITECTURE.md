@@ -11,6 +11,7 @@
  └────────────────┘  mode     └─────────────────────────┘ JSON  └──────────────────────────┘       └──────────────┘
    background.js: toolbar icon opens the panel; right-click / Alt+Shift+E hands the selection over (storage.session)
    library.html: books, map, lookups, recaps, practice — reads and writes chrome.storage only
+   reader.html: the helper's own PDF reader (PDF.js draws pages + a selectable text layer); content.js runs inside it too
 ```
 
 - **側邊面板是唯一呼叫伺服器的地方。** 內容腳本只回報「選了什麼」和「讀了哪一頁」；面板沒開時它完全不動作。
@@ -20,9 +21,11 @@
 
 | 檔案 | 做什麼 |
 | --- | --- |
-| `manifest.json` | MV3；權限只有 `storage`、`sidePanel`、`contextMenus`，主機權限只有本機 3000 埠 |
+| `manifest.json` | MV3；權限只有 `storage`、`sidePanel`、`contextMenus`，主機權限只有本機 3000 埠；`optional_host_permissions` 只在閱讀頁抓不到某網站的 PDF 時，由讀者按「Allow」逐站要 |
 | `background.js` | 開面板；右鍵選單與快捷鍵把選取文字放進 `storage.session` 交給面板 |
-| `content.js` | 選取：整字擷取（archive.org 一個字一個 `span`），附上所在句子；閱讀模式：每 2 秒看哪些頁在畫面上，停留夠久（BookReader 5 秒、一般網頁 8 秒）才回報 |
+| `content.js` | 選取：整字擷取（archive.org 一個字一個 `span`；PDF 文字層把半個字補成整字、換行當空格），附上所在句子；閱讀模式：每 2 秒看哪些頁在畫面上，停留夠久（BookReader 與 PDF 5 秒、一般網頁 8 秒）才回報；在瀏覽器自己的 PDF 檢視器裡只回報「這是 PDF」 |
+| `reader.*` | PDF 閱讀頁：PDF.js 逐頁畫 canvas 加文字層，只畫畫面附近的頁、遠的頁釋放記憶體；縮放、拖放開檔、`#page=N` 跳頁；每頁文字放在 `data-text` 給 `content.js` |
+| `vendor/pdfjs/` | Mozilla PDF.js 6.5.438 legacy 版（Apache-2.0，含 CMap、標準字型、免 wasm 的影像解碼器），來源與更新方式見該資料夾的 README |
 | `sidepanel.*` | 「查詢」與「閱讀」兩個分頁、書本選擇、設定、問答列 |
 | `library.*` | 書庫：地圖、查詢清單、回顧、練習、搜尋、匯出入 |
 | `lib/store.js` | 所有儲存讀寫、v1 → v2 轉移、練習排程（Leitner 盒） |
@@ -35,7 +38,7 @@
 
 | 方向 | 類型 | 內容 |
 | --- | --- | --- |
-| 內容腳本 → 面板 | `hello` | 分頁載入時問：要不要回報選取、是不是正在閱讀的分頁 |
+| 內容腳本 → 面板 | `hello` | 分頁載入時問：要不要回報選取、是不是正在閱讀的分頁；附上「是不是瀏覽器的 PDF 檢視器」，面板據此提示改用閱讀頁 |
 | 內容腳本 → 面板 | `lookup` | 選取文字、所在句子、網址、頁碼標籤 |
 | 內容腳本 → 面板 | `page` | 一頁的文字（最多 8000 字元）、頁碼、網址 |
 | 面板 → 內容腳本 | `mode` / `reading` | 開關查詢與閱讀模式 |
@@ -91,6 +94,7 @@ settings       { language, autoLookup, focusMinutes, theme, serverUrl }
 | 惡意備份檔 | 匯入時逐欄驗證：id 格式、類型白名單、字串長度、連結只留 http／https |
 | 其他網站或區網用伺服器花額度 | 只聽 `127.0.0.1`；檢查 Origin（可用 `ALLOWED_ORIGINS` 限定只有這個擴充）與 Host；每分鐘呼叫上限 |
 | 一個怪請求讓伺服器當掉 | 所有例外都接住回 500；沒有 Origin 的 OPTIONS 也正常回應 |
+| 惡意 PDF | PDF.js 只畫頁面與文字層，不跑 PDF 裡的腳本、不畫表單與連結層；擴充頁的 CSP 不允許 eval 與 wasm。`reader.html` 不在 `web_accessible_resources`，網頁無法自己打開它去抓別的網址 |
 
 ## 閱讀模式的呈現：為什麼不再畫心智圖
 
@@ -110,4 +114,4 @@ v2 的順序改成「先回想，再對照」，也照作者自己複習筆記�
 
 ## 驗收
 
-`node tools/e2e/run.mjs` 用 Chrome 122 headless 載入擴充功能，對 `tools/e2e/fixture.html`（照 archive.org BookReader 的 DOM 結構做的假書頁）跑 33 項檢查（含上面的安全規則），並存 19 張截圖。真的 Chrome 側邊面板不能用程式打開，所以測試把面板頁開成同一視窗的第二個分頁。
+`node tools/e2e/run.mjs` 用 Chrome 122 headless 載入擴充功能，對 `tools/e2e/fixture.html`（照 archive.org BookReader 的 DOM 結構做的假書頁）和腳本當場產生的 3 頁 PDF 跑 46 項檢查（含上面的安全規則），並存 24 張截圖。真的 Chrome 側邊面板不能用程式打開，所以測試把面板頁開成同一視窗的第二個分頁。

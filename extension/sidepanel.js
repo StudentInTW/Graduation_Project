@@ -3,7 +3,7 @@
 import { api, friendly, health } from './lib/api.js';
 import { readPages, recapMarkdown, renderRecap } from './lib/recap.js';
 import { addBook, deleteLookups, findCachedLookup, getAll, migrate, norm, now, onStoreChange, saveLookup, saveSession, setCurrentBook, setSettings, uid } from './lib/store.js';
-import { $, applyTheme, clock, copyText, formatDate, h, httpUrl, icon, KINDS, plural, richText, speak, timeAgo, toast } from './lib/ui.js';
+import { $, applyTheme, clock, copyText, formatDate, h, httpUrl, icon, KINDS, pageUrl, plural, richText, speak, timeAgo, toast } from './lib/ui.js';
 
 const el = Object.fromEntries(
   ['bookPicker', 'bookSelect', 'statusDot', 'settingsBtn', 'newBook', 'newTitle', 'newAuthor', 'newCancel', 'settings', 'langSeg', 'autoLookup', 'themeSeg', 'serverUrl', 'serverInfo', 'openLibrary', 'notice', 'tabLookup', 'tabRead', 'readClock', 'viewLookup', 'viewRead', 'feed', 'feedEmpty', 'askForm', 'askInput'].map((id) => [id, document.getElementById(id)]),
@@ -51,6 +51,9 @@ async function init() {
   onStoreChange(onExternalChange);
   addEventListener('pagehide', () => broadcastMode(false));
   addEventListener('focus', () => state.server?.down && checkServer());
+  refreshPdfHint();
+  chrome.tabs.onActivated.addListener((a) => a.windowId === state.windowId && refreshPdfHint());
+  chrome.tabs.onUpdated.addListener((_id, change, tab) => change.status === 'complete' && tab.active && tab.windowId === state.windowId && refreshPdfHint());
 }
 
 // ---------- Messages from content scripts ----------
@@ -65,8 +68,10 @@ const modeFor = (tabId, origin) => ({ lookup: state.settings.autoLookup, reading
 function onMessage(msg, sender, reply) {
   const tab = sender.tab;
   if (!tab || tab.windowId !== state.windowId) return false; // another window has its own panel
-  if (msg.type === 'hello') reply(modeFor(tab.id, sender.origin));
-  else if (msg.type === 'lookup') {
+  if (msg.type === 'hello') {
+    reply(modeFor(tab.id, sender.origin));
+    if (tab.active) refreshPdfHint();
+  } else if (msg.type === 'lookup') {
     const ok = tab.active && state.settings.autoLookup && lookupBudget(); // the tab in front, when auto-explain is on
     reply({ ok });
     if (ok) runLookup(msg);
@@ -97,6 +102,33 @@ function lookupBudget() {
 async function broadcastMode(on = true) {
   const tabs = await chrome.tabs.query({ windowId: state.windowId });
   for (const t of tabs) chrome.tabs.sendMessage(t.id, { type: 'mode', ...(on ? modeFor(t.id) : { lookup: false, reading: false }) }).catch(() => {});
+}
+
+// ---------- PDFs ----------
+// The browser's own PDF viewer keeps extensions out, so the helper opens PDFs in its own reader (reader.html).
+
+const READER = chrome.runtime.getURL('reader.html');
+const openPdfFile = () => chrome.tabs.create({ url: READER });
+
+async function refreshPdfHint() {
+  const info = await activeTabInfo();
+  if (info?.pdf && httpUrl(info.url)) showPdfHint(info.url);
+  else hideNotice('pdf');
+}
+
+function showPdfHint(url) {
+  showNotice('pdf', 'info', [
+    h('strong', {}, 'This tab is a PDF.'),
+    h('span', {}, 'The browser’s PDF viewer keeps the helper out. Open it in the helper’s PDF reader to look things up and take reading notes.'),
+    h('div', {}, h('button', { class: 'btn primary', type: 'button', id: 'openInReader', onclick: () => openInReader(url) }, icon('book'), 'Open in PDF reader')),
+  ]);
+}
+
+// No permission prompt here: the reader usually can fetch the PDF already, and asks for the site only if it can't.
+async function openInReader(url) {
+  const tab = await activeTab();
+  hideNotice('pdf');
+  if (tab) chrome.tabs.update(tab.id, { url: `${READER}?src=${encodeURIComponent(url)}` });
 }
 
 // Keyboard shortcut / right-click → background stores the selection for us.
@@ -141,6 +173,7 @@ function renderEmpty() {
     h('strong', {}, auto ? 'Select a word or a passage on the page' : 'Select text, then press Alt+Shift+E'),
     h('span', {}, auto ? 'What it means here shows up in this panel.' : 'Or right-click the selection → Explain.'),
     h('span', { class: 'small' }, 'Questions about it? Ask below.'),
+    h('button', { class: 'btn ghost', type: 'button', id: 'openPdf', onclick: openPdfFile }, 'Reading a PDF? Open it here'),
   );
 }
 
@@ -596,6 +629,7 @@ function idleView() {
       h('div', { class: 'field' }, h('span', {}, 'Timer'), timer),
       h('button', { class: 'btn primary wide', type: 'button', id: 'startBtn', onclick: startSession }, icon('play'), 'Start reading session'),
       !book && h('p', { class: 'small muted' }, 'Not saving: pick or create a book at the top to keep the recap.'),
+      h('button', { class: 'btn ghost', type: 'button', onclick: openPdfFile }, 'Reading a PDF? Open it here'),
     ),
     past.length > 0 && h('p', { class: 'divider' }, 'Earlier sessions'),
     past.length > 0 &&
@@ -617,6 +651,7 @@ function idleView() {
 async function startSession() {
   const tab = await activeTab();
   const reply = tab && (await chrome.tabs.sendMessage(tab.id, { type: 'reading', on: true }).catch(() => null));
+  if (reply?.pdf && httpUrl(reply.url)) return showPdfHint(reply.url); // the browser's PDF viewer can't be read
   if (!reply?.ok) {
     return showNotice('page', 'warn', [
       h('strong', {}, 'The helper can’t read this page yet.'),
@@ -884,7 +919,7 @@ function recapView(session) {
       lookups,
       onOpenPage: async (p) => {
         const tab = await activeTab();
-        if (tab && httpUrl(p.url)) chrome.tabs.update(tab.id, { url: p.url });
+        if (tab && pageUrl(p.url)) chrome.tabs.update(tab.id, { url: p.url });
       },
     }),
     h(

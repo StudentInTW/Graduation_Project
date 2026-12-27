@@ -1,5 +1,5 @@
-// End-to-end check: a real Chrome with the unpacked extension, the server in mock mode (no model, no key)
-// and a page that copies archive.org's BookReader markup.
+// End-to-end check: a real Chrome with the unpacked extension, the server in mock mode (no model, no key),
+// a page that copies archive.org's BookReader markup, and a small generated PDF for the helper's PDF reader.
 //
 //   node tools/e2e/run.mjs      → PASS/FAIL per step; screenshots in tools/e2e/out/
 //
@@ -67,10 +67,50 @@ const stopApi = () =>
   });
 
 const fixture = readFileSync(join(here, 'fixture.html'));
-const pages = http.createServer((_req, res) => {
+const PDF_TEXT = [
+  [
+    'It is a truth universally acknowledged, that a single man',
+    'in possession of a good fortune, must be in want of a wife.',
+    'However little known the feelings or views of such a man',
+    'may be on his first entering a neighbourhood, this truth is',
+    'so well fixed in the minds of the surrounding families.',
+  ],
+  ['My dear Mr. Bennet, said his lady to him one day,', 'have you heard that Netherfield Park is let at last?', 'Mr. Bennet replied that he had not.'],
+  ['But it is, returned she; for Mrs. Long has just been here,', 'and she told me all about it.'],
+];
+const pdf = makePdf('The Reading Test', PDF_TEXT);
+const pages = http.createServer((req, res) => {
+  if (req.url.startsWith('/doc/')) {
+    res.writeHead(200, { 'content-type': 'application/pdf', 'access-control-allow-origin': '*' });
+    return res.end(pdf);
+  }
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
   res.end(fixture);
 });
+
+// A minimal text PDF: one Times-Roman line per string, pages of US Letter size, a /Title in the info dictionary.
+function makePdf(title, pageLines) {
+  const esc = (s) => s.replace(/[\\()]/g, '\\$&');
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', null, '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>', `<< /Title (${esc(title)}) >>`];
+  const kids = [];
+  for (const lines of pageLines) {
+    const stream = `BT /F1 14 Tf 18 TL 72 720 Td ${lines.map((l) => `(${esc(l)}) Tj T*`).join(' ')} ET`;
+    objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${objects.length} 0 R >>`);
+    kids.push(`${objects.length} 0 R`);
+  }
+  objects[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;
+  let out = '%PDF-1.4\n';
+  const offsets = objects.map((body, i) => {
+    const at = out.length;
+    out += `${i + 1} 0 obj\n${body}\nendobj\n`;
+    return at;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
+  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info 4 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, 'latin1');
+}
 
 // ---------- Chrome DevTools Protocol over the built-in WebSocket ----------
 
@@ -523,7 +563,114 @@ try {
     check('server back: Check again clears the notice and Try again works', !again.error && again.kind === 'Word');
   });
 
-  // ---------- 8. Version 1 data is migrated ----------
+  // ---------- 8. PDFs: the helper's own reader ----------
+  const PDF_URL = `http://127.0.0.1:${PAGE_PORT}/doc/sample.pdf`;
+  const reader = (src) => `${base}/reader.html${src ? `?src=${encodeURIComponent(src)}` : ''}`;
+  const pdfReady = "document.querySelectorAll('.pdf-page').length === 3 && !!document.querySelector('.pdf-page[data-index=\"0\"] .textLayer span') && !!document.querySelector('.pdf-page[data-index=\"0\"] canvas')";
+  // Select in the PDF text layer, from `first` to the end of the next `last` after it, then a real Shift press.
+  const selectPdf = async (page, first, last, { startOffset = 0, endOffset = null } = {}) => {
+    await book.eval(`(() => {
+      const spans = [...document.querySelectorAll('.pdf-page[data-index="${page - 1}"] .textLayer span')].filter((s) => s.firstChild?.nodeType === 3);
+      const find = (w, i0, k0) => { for (let i = i0; i < spans.length; i++) { const k = spans[i].textContent.indexOf(w, i === i0 ? k0 : 0); if (k >= 0) return [i, k]; } return null; };
+      const a = find(${JSON.stringify(first)}, 0, 0);
+      const b = a && find(${JSON.stringify(last)}, a[0], a[1] + ${first.length});
+      if (!a || !b) throw new Error('text not found in the PDF text layer');
+      const r = document.createRange();
+      r.setStart(spans[a[0]].firstChild, a[1] + ${startOffset});
+      r.setEnd(spans[b[0]].firstChild, b[1] + ${endOffset ?? last.length});
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      return true;
+    })()`);
+    await pressShift();
+  };
+
+  await step('pdf reader', async () => {
+    await click(panel, '#tabLookup');
+    await activate(bookTab);
+    await book.send('Page.navigate', { url: reader(PDF_URL) });
+    await book.waitFor(pdfReady, 'the PDF to be drawn with its text layer', 20_000);
+    const r = await book.eval("({ title: document.title, name: document.querySelector('#docName').textContent, info: document.querySelector('#pageInfo').textContent, text: document.querySelector('.pdf-page').dataset.text })");
+    check('pdf reader: pages drawn, title from the PDF, page text read', r.title === 'The Reading Test' && r.info === '1 / 3' && r.text.includes('in possession of a good fortune'), `${r.title} · ${r.info}`);
+    const ping = await panel.eval(`chrome.tabs.sendMessage(${bookTab}, { type: 'ping' })`);
+    check('pdf reader: the panel can talk to the reader tab', ping?.ok && ping.title === 'The Reading Test' && !ping.pdf, ping?.title);
+
+    await selectPdf(1, 'truth', 'universally', { startOffset: 2, endOffset: 5 });
+    const c = await waitCard('truth universally');
+    const call = (await calls('/api/explain')).at(-1);
+    check('pdf lookup: half-selected words become whole words, with the page label', c.kind === 'Phrase' && c.meta.includes('p. 1'), `${c.kind} · ${c.meta}`);
+    check('pdf lookup: the text around it on the page is sent as context', call?.body.context.includes('in possession of a good fortune'), call?.body.context.slice(0, 60));
+    await selectPdf(1, 'man', 'in');
+    await waitCard('man in');
+    check('pdf lookup: a selection across a line break reads as words with a space', true);
+    await book.shot('19-pdf-reader');
+    await panelShot('20-pdf-lookup');
+  });
+
+  await step('pdf reading session', async () => {
+    await click(panel, '#tabRead');
+    await panel.eval("document.querySelector('#viewRead .recap-actions .btn')?.click(), true"); // back from an earlier recap
+    await panel.waitFor("!!document.querySelector('#startBtn')", 'Start button');
+    await click(panel, '#startBtn');
+    await panel.waitFor("!!document.querySelector('.session-bar')", 'session bar');
+    const labels = (n) =>
+      panel.waitFor(`(() => { const li = [...document.querySelectorAll('#liveTrail > li')]; return li.length >= ${n} && li.every((l) => l.dataset.status === 'done') && li.map((l) => l.textContent); })()`, `${n} PDF page notes`, 20_000);
+    await labels(1);
+    await book.eval("document.querySelector('#viewer').scrollTop = document.querySelector('.pdf-page[data-index=\"1\"]').offsetTop, true");
+    const got = await labels(2);
+    check('pdf reading session: each page held for a few seconds becomes a note', got[0].includes('p. 1') && got[1].includes('p. 2'), got.map((t) => t.slice(0, 12)).join(' | '));
+    await clickText(panel, '.session-bar .btn', 'Finish');
+    await panel.waitFor("!!document.querySelector('#recallText')", 'recall step');
+    await panel.eval("document.querySelector('#recallText').value = 'A rich single man is wanted as a husband; Mrs Bennet tells Mr Bennet about Netherfield Park.'; true");
+    await clickText(panel, '#viewRead .btn', 'Show my recap');
+    await panel.waitFor("!!document.querySelector('#viewRead .recap')", 'recap', 20_000);
+    const links = await panel.eval("document.querySelectorAll('#viewRead .recap .trail .page-link').length");
+    check('pdf recap: page links go back into the PDF reader', links === 2, `${links} links`);
+    await activate(bookTab);
+    await book.eval("document.querySelector('#viewer').scrollTop = 0, true");
+    await sleep(300);
+    await panel.eval("[...document.querySelectorAll('#viewRead .recap .trail .page-link')].find((b) => b.textContent === 'p. 2').click(), true");
+    const info = await book.waitFor("location.hash === '#page=2' && document.querySelector('#pageInfo').textContent === '2 / 3' && document.querySelector('#pageInfo').textContent", 'the reader to jump to page 2');
+    check('pdf recap: a page link opens that page', info === '2 / 3');
+    await click(panel, '#viewRead .recap-actions .btn'); // ← Reading sessions
+  });
+
+  await step('pdf in the browser viewer', async () => {
+    await click(panel, '#tabLookup');
+    await book.send('Page.navigate', { url: PDF_URL });
+    await sleep(2500);
+    const ping = await panel.eval(`chrome.tabs.sendMessage(${bookTab}, { type: 'ping' }).catch(() => null)`);
+    if (!ping?.pdf) return console.log('SKIP  this Chrome does not run content scripts in its PDF viewer here; the "Open in PDF reader" hint was not checked');
+    const hint = await panel.waitFor("!document.querySelector('#notice').hidden && document.querySelector('#notice').textContent", 'the PDF hint');
+    check('browser PDF viewer: the panel offers to open the PDF in the helper’s reader', /This tab is a PDF/.test(hint) && !!(await panel.eval("!!document.querySelector('#openInReader')")));
+    // No screenshot: here the panel is a tab, and bringing it to the front would make it the active tab and hide the hint.
+  });
+
+  await step('pdf fetch problems and local files', async () => {
+    await book.send('Page.navigate', { url: reader('http://127.0.0.1:9/missing.pdf') }); // nothing listens on port 9
+    const ask = await book.waitFor("document.querySelector('.start-card')?.textContent.includes('needs your OK') && document.querySelector('.start-card').textContent", 'the allow-this-site screen');
+    check('pdf that can’t be fetched: the reader offers to allow that site or open the file', /Allow 127\.0\.0\.1/.test(ask) && /Open the file instead/.test(ask));
+    await book.shot('22-pdf-allow-site');
+    await book.send('Page.navigate', { url: reader('file:///C:/Users/someone/Downloads/local.pdf') });
+    const again = await book.waitFor("document.querySelector('.start-card')?.textContent.includes('once more') && document.querySelector('.start-card').textContent", 'the choose-again screen');
+    check('pdf by file address: the reader asks to choose the file (extensions can’t read local files by themselves)', /Choose the file/.test(again));
+    await book.shot('23-pdf-choose-again');
+    await book.send('Page.navigate', { url: reader() });
+    await book.waitFor("document.querySelector('.start-card')?.textContent.includes('Open a PDF to read it')", 'the start screen');
+    await book.shot('24-pdf-start');
+    const file = join(profile, 'local.pdf');
+    writeFileSync(file, pdf);
+    const { root } = await book.send('DOM.getDocument');
+    const { nodeId } = await book.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#fileInput' });
+    await book.send('DOM.setFileInputFiles', { nodeId, files: [file] });
+    await book.waitFor(pdfReady, 'the local PDF', 20_000);
+    check('pdf from this computer: a chosen file opens in the reader', (await book.eval('location.search')) === '');
+    await activate(win.me);
+    await activate(bookTab);
+    const hidden = await panel.waitFor("document.querySelector('#notice').hidden || 'shown'", 'the PDF hint to go away');
+    check('the PDF hint goes away on a page the helper can read', hidden === true);
+  });
+
+  // ---------- 9. Version 1 data is migrated ----------
   await step('migration from v1', async () => {
     await panel.eval(`(async () => {
       await chrome.storage.local.clear();
@@ -552,7 +699,7 @@ try {
     await fresh.shot('18-migrated-v1');
   });
 
-  // ---------- 9. No script errors anywhere ----------
+  // ---------- 10. No script errors anywhere ----------
   check('no uncaught errors in the panel, library or pages', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) {
   check('setup', false, e.message);

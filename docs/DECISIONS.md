@@ -72,3 +72,11 @@
 - **決定**：`tools/e2e/run.mjs` 用系統上的 Chrome 122 headless 載入擴充功能、mock 伺服器、仿 archive.org 的假書頁。
 - **理由**：真的側邊面板不能用程式打開；Chrome 137 起品牌版不接受 `--load-extension`，所以用 122（或 Chromium／Chrome for Testing）。
 - **何時重審**：Chrome 122 被更新掉時，改裝 Chrome for Testing。
+
+## 2026-12-27｜PDF 改在擴充功能自己的閱讀頁開（PDF.js），不硬接瀏覽器的 PDF 檢視器
+
+- **決定**（Harry 說「做」）：加 `extension/reader.html`，用 Mozilla PDF.js 6.5.438 的 legacy 版畫頁面和可選取的文字層；`content.js` 直接在閱讀頁裡跑，查詢、閱讀模式、回顧跟 archive.org 共用同一套程式。分頁是瀏覽器的 PDF 檢視器時，面板提示「Open in PDF reader」；電腦裡的檔案用選檔或拖放。
+- **理由**：Harry 在 Edge 實測，內建 PDF 檢視器裡選字、右鍵都沒反應〔查證：他的截圖與描述〕；Chrome 的檢視器也是受保護的頁面，擴充功能讀不到裡面的字。自己畫文字層才拿得到前後文和頁碼。
+- **細節**：用 legacy 版不用一般版：一般版用到 Chrome 126 才有的 `URL.parse`，e2e 的 Chrome 122 直接壞掉，而擴充功能宣告最低 Chrome 116。CSP 不開 wasm，改用 PDF.js 附的純 JS 影像解碼器。面板不先要網站權限：實測閱讀頁通常已經抓得到別站的 PDF〔查證：e2e 中沒有 CORS 標頭的別的主機也抓得到；原因〔推論〕是內容腳本已涵蓋所有 http(s) 網站〕，抓不到時閱讀頁才請讀者按「Allow <網站>」。
+- **沒選**：(a) 只靠右鍵把字交給面板：Harry 實測 Edge 的 PDF 右鍵沒有選項，而且就算有也沒前後文、不能閱讀模式。(b) 把所有 PDF 網址自動導到閱讀頁：會改掉使用者習慣的檢視器，也要更多權限。(c) 掃描 PDF 的文字辨識（OCR）：要另外的模型或服務，這次不做。
+- **何時重審**：Harry 在 Edge 試過網路 PDF、本機 PDF 之後；或遇到中文 PDF、掃描 PDF、需要登入的 PDF 時。
