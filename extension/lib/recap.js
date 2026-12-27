@@ -1,7 +1,7 @@
 // How a finished reading session is shown — in the side panel and in the library.
 // Replaces the v1 mind-map image: memory first, then the gist, a few points, recall questions,
 // and a page-by-page trail of one-line notes (one sentence per page, never a diagram per page).
-import { formatDate, formatDuration, h, plural, richText } from './ui.js';
+import { formatDate, formatDuration, h, httpUrl, plural, richText } from './ui.js';
 
 const shortText = (s, n = 40) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 export const readPages = (session) => (session.pages || []).filter((p) => !p.skip && p.gist);
@@ -51,7 +51,7 @@ export function pageTrail(pages, onOpenPage) {
       h(
         'li',
         {},
-        onOpenPage && p.url
+        onOpenPage && httpUrl(p.url)
           ? h('button', { class: 'page-link', type: 'button', title: 'Open this page', onclick: () => onOpenPage(p) }, p.label || 'Page')
           : h('span', { class: 'label' }, p.label || 'Page'),
         h('p', { class: 'gist' }, p.gist),

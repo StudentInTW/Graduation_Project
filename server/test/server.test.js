@@ -1,5 +1,6 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { createServer } from '../server.js';
 
 let server;
@@ -14,6 +15,21 @@ after(() => server.close());
 
 const post = (path, body, headers = {}) =>
   fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+
+test('a preflight without Origin does not take the server down', async () => {
+  const r = await fetch(`${base}/api/explain`, { method: 'OPTIONS' });
+  assert.equal(r.status, 204);
+  assert.equal((await fetch(`${base}/api/health`)).status, 200);
+});
+
+test('only local host names and extension origins are answered', async () => {
+  const viaHost = await new Promise((resolve, reject) => {
+    const { port } = server.address();
+    http.get({ host: '127.0.0.1', port, path: '/api/health', headers: { host: 'evil.example:3000' } }, (res) => resolve(res.statusCode)).on('error', reject);
+  });
+  assert.equal(viaHost, 403); // DNS rebinding
+  assert.equal((await post('/api/explain', { text: 'x' }, { origin: 'http://localhost:5173' })).status, 403);
+});
 
 test('health reports the provider', async () => {
   const r = await fetch(`${base}/api/health`);

@@ -180,14 +180,73 @@ export async function saveSession(session) {
 
 export const deleteSessions = (ids) => update('sessions', (ss) => ss.filter((s) => !ids.includes(s.id)));
 
+// ---------- Import (a backup file is outside data: every field is checked before it is stored) ----------
+
+const TYPES = ['word', 'phrase', 'sentence', 'paragraph', 'entity', 'qa'];
+const isId = (v) => typeof v === 'string' && /^[\w-]{1,64}$/.test(v);
+const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+const webUrl = (v) => (typeof v === 'string' && /^https?:\/\//i.test(v) ? v.slice(0, 2000) : '');
+const iso = (v) => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : now());
+const strs = (v, n, max) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, n).map((x) => x.slice(0, max)) : []);
+const qa = (q) => ({ q: str(q?.q, 300), a: str(q?.a, 800) });
+
+const cleanBook = (b) => ({ id: b.id, title: str(b.title, 200).trim() || 'Untitled', author: str(b.author, 120), createdAt: iso(b.createdAt), updatedAt: iso(b.updatedAt) });
+const cleanLookup = (l) => ({
+  id: l.id,
+  bookId: isId(l.bookId) ? l.bookId : null,
+  type: TYPES.includes(l.type) ? l.type : 'sentence',
+  text: str(l.text, 2000),
+  headline: str(l.headline, 300),
+  body: str(l.body, 4000),
+  examples: strs(l.examples, 4, 300),
+  related: strs(l.related, 8, 80),
+  ipa: str(l.ipa, 60),
+  more: str(l.more, 6000),
+  context: str(l.context, 1500),
+  url: webUrl(l.url),
+  pageLabel: str(l.pageLabel, 20),
+  language: ['en', 'zh', 'both'].includes(l.language) ? l.language : 'en',
+  createdAt: iso(l.createdAt),
+});
+const cleanPage = (p) => ({
+  key: str(p?.key, 300),
+  label: str(p?.label, 80),
+  url: webUrl(p?.url),
+  skip: Boolean(p?.skip),
+  gist: str(p?.gist, 400),
+  points: strs(p?.points, 3, 200),
+  terms: Array.isArray(p?.terms) ? p.terms.slice(0, 3).map((t) => ({ term: str(t?.term, 60), note: str(t?.note, 160) })) : [],
+  ...(p?.question ? { question: qa(p.question) } : {}),
+});
+const cleanSession = (s) => ({
+  id: s.id,
+  bookId: isId(s.bookId) ? s.bookId : null,
+  title: str(s.title, 200),
+  url: webUrl(s.url),
+  startedAt: iso(s.startedAt),
+  endedAt: iso(s.endedAt || s.startedAt),
+  pages: Array.isArray(s.pages) ? s.pages.slice(0, 500).map(cleanPage) : [],
+  lookupIds: strs(s.lookupIds, 500, 64).filter(isId),
+  recap: { title: str(s.recap?.title, 200), overview: str(s.recap?.overview, 2000), takeaways: strs(s.recap?.takeaways, 6, 300), questions: Array.isArray(s.recap?.questions) ? s.recap.questions.slice(0, 6).map(qa) : [] },
+  ...(s.recall?.text ? { recall: { text: str(s.recall.text, 2000), covered: strs(s.recall.covered, 6, 300), missed: strs(s.recall.missed, 6, 300), tip: str(s.recall.tip, 300) } } : {}),
+  ...(s.legacy ? { legacy: true } : {}),
+});
+const cleanReviews = (r) =>
+  Object.fromEntries(
+    Object.entries(r && typeof r === 'object' ? r : {})
+      .filter(([k, v]) => k.length <= 400 && Number.isFinite(v?.box) && Number.isFinite(v?.due))
+      .map(([k, v]) => [k, { box: Math.min(Math.max(Math.trunc(v.box), 0), INTERVAL_DAYS.length - 1), due: v.due, last: Number.isFinite(v.last) ? v.last : 0 }]),
+  );
+
 /** Import a JSON backup made by the library's export: adds what is missing, keeps what exists. */
 export async function importBackup(data) {
   if (!data || data.app !== 'contextual-learning-extension' || !Array.isArray(data.books)) throw new Error('Not a backup file from this extension');
-  const merge = (key, items) => update(key, (cur) => [...cur, ...(items || []).filter((x) => x?.id && !cur.some((c) => c.id === x.id))]);
-  await merge('books', data.books);
-  await merge('lookups', data.lookups);
-  await merge('sessions', data.sessions);
-  await update('reviews', (r) => ({ ...(data.reviews || {}), ...r }), {});
+  const valid = (list, clean) => (Array.isArray(list) ? list : []).filter((x) => isId(x?.id)).map(clean);
+  const merge = (key, items) => update(key, (cur) => [...cur, ...items.filter((x) => !cur.some((c) => c.id === x.id))]);
+  await merge('books', valid(data.books, cleanBook));
+  await merge('lookups', valid(data.lookups, cleanLookup).filter((l) => l.text));
+  await merge('sessions', valid(data.sessions, cleanSession));
+  await update('reviews', (r) => ({ ...cleanReviews(data.reviews), ...r }), {});
 }
 
 // ---------- Spaced practice ----------

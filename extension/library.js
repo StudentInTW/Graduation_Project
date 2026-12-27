@@ -2,7 +2,7 @@
 // and mixed spaced practice. Reads and writes chrome.storage through lib/store.js only.
 import { pageTrail, readPages, recapMarkdown, renderRecap } from './lib/recap.js';
 import { deleteBook, deleteLookups, deleteSessions, dueCount, getAll, gradeItem, importBackup, INTERVAL_DAYS, migrate, norm, onStoreChange, pickRound, practiceItems, renameBook } from './lib/store.js';
-import { $, applyTheme, copyText, download, formatDate, h, icon, KINDS, plural, richText, safeName, timeAgo, toast } from './lib/ui.js';
+import { $, applyTheme, copyText, download, formatDate, h, httpUrl, icon, KINDS, plural, richText, safeName, timeAgo, toast } from './lib/ui.js';
 
 const state = {
   data: null,
@@ -18,7 +18,7 @@ const NO_BOOK = 'none';
 const bookById = (id) => state.data.books.find((b) => b.id === id) || null;
 const inBook = (id) => (x) => (x.bookId ?? null) === (id === NO_BOOK ? null : id);
 const hasLoose = () => state.data.lookups.some((l) => !l.bookId) || state.data.sessions.some((s) => !s.bookId);
-const openPage = (p) => p.url && window.open(p.url, '_blank', 'noopener');
+const openPage = (p) => httpUrl(p.url) && window.open(p.url, '_blank', 'noopener');
 
 init();
 
@@ -60,7 +60,7 @@ function render() {
   const main = $('#libMain');
   const content = state.query ? searchView() : state.view.kind === 'practice' ? practiceView() : state.view.id ? bookView(state.view.id) : welcome();
   main.replaceChildren(...[content].flat(Infinity).filter(Boolean));
-  if (state.scrollTo) $(`[data-session="${state.scrollTo}"]`)?.scrollIntoView({ block: 'start' });
+  if (state.scrollTo) $(`[data-session="${CSS.escape(state.scrollTo)}"]`)?.scrollIntoView({ block: 'start' });
   state.scrollTo = null; // once; later re-renders keep the reader's scroll position
 }
 
@@ -240,7 +240,7 @@ function lookupRow(l) {
         l.related?.length > 0 && h('p', { class: 'small' }, `Similar: ${l.related.join(' · ')}`),
         l.more && h('div', {}, richText(l.more)),
         l.context && h('p', { class: 'small muted' }, `Seen in: “${l.context}”`),
-        l.url && h('a', { class: 'small', href: l.url, target: '_blank', rel: 'noopener' }, 'Open the page'),
+        httpUrl(l.url) && h('a', { class: 'small', href: l.url, target: '_blank', rel: 'noopener' }, 'Open the page'),
       ),
   );
 }
@@ -512,7 +512,11 @@ function bindTop() {
 }
 
 function exportCsv(lookups, book) {
-  const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  // a leading = + - @ would run as a formula in Excel: prefix it with '
+  const cell = (v) => {
+    const s = String(v ?? '');
+    return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
+  };
   const rows = [['date', 'book', 'type', 'text', 'meaning', 'explanation', 'page', 'url'], ...lookups.map((l) => [l.createdAt, book?.title || '', KINDS[l.type] || l.type, l.text, l.headline, l.body, l.pageLabel, l.url])];
   download(`${safeName(book?.title || 'lookups')}.csv`, `\uFEFF${rows.map((r) => r.map(cell).join(',')).join('\r\n')}`, 'text/csv');
 }

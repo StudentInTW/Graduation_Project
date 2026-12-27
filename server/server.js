@@ -26,10 +26,22 @@ export function createServer(env = process.env) {
   const cache = lru(300);
 
   // Websites you visit must not be able to spend your API credits through this server.
-  const originOk = (o) =>
-    !o || (allowList.size ? allowList.has(o) : o.startsWith('chrome-extension://') || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o));
+  // Default: any Chrome extension on this computer. ALLOWED_ORIGINS=chrome-extension://<id> allows only yours.
+  const originOk = (o) => !o || (allowList.size ? allowList.has(o) : o.startsWith('chrome-extension://'));
+  // A DNS-rebinding page reaches 127.0.0.1 under its own host name; answer only to local names.
+  const hostOk = (h) => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(h || '');
 
-  const server = http.createServer(async (req, res) => {
+  // One bad request must never take the server down.
+  const server = http.createServer((req, res) =>
+    handle(req, res).catch((e) => {
+      console.error(`✗ ${req.method} ${req.url}: ${e.message}`);
+      if (res.writableEnded) return;
+      if (!res.headersSent) res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: { code: 'server_error', message: 'Unexpected server error.' } }));
+    }),
+  );
+
+  async function handle(req, res) {
     const started = Date.now();
     const origin = req.headers.origin;
     const { pathname } = new URL(req.url, 'http://localhost');
@@ -43,9 +55,10 @@ export function createServer(env = process.env) {
     };
     const fail = (status, code, message) => send(status, { error: { code, message } });
 
+    if (!hostOk(req.headers.host)) return fail(403, 'forbidden_host', 'This server only answers on localhost.');
     if (!originOk(origin)) return fail(403, 'forbidden_origin', 'This server only answers the extension.');
     if (req.method === 'OPTIONS') {
-      res.writeHead(204, cors(origin));
+      res.writeHead(204, origin ? cors(origin) : {});
       return res.end();
     }
     if (req.method === 'GET' && pathname === '/api/health') {
@@ -75,7 +88,7 @@ export function createServer(env = process.env) {
       if (status >= 500) console.error(`✗ ${task}: ${e.code || ''} ${e.message}`);
       fail(status, e.code || 'server_error', status === 500 && !e.code ? 'Unexpected server error (see the server window).' : e.message);
     }
-  });
+  }
   return { server, llm };
 }
 
@@ -146,5 +159,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
     console.log(`Reading Helper server ${VERSION} → http://localhost:${port}`);
     console.log(`LLM: ${llm.provider} · ${llm.model}${llm.ready ? '' : `\n⚠  ${llm.problem}. Edit server/.env and restart.`}`);
     if (llm.provider === 'mock') console.log('Mock mode: answers are canned. Set LLM_PROVIDER in server/.env for a real model.');
+    else if (!process.env.ALLOWED_ORIGINS) console.log('Tip: any Chrome extension on this computer can use this server. To allow only this one, set ALLOWED_ORIGINS=chrome-extension://<id> (the id is on chrome://extensions).');
   });
 }

@@ -34,7 +34,7 @@
         applyMode(msg);
         return reply({ ok: true });
       case 'reading':
-        setReading(Boolean(msg.on));
+        setReading(Boolean(msg.on) && sameSite(msg.origin));
         return reply({ ok: true, title: docTitle(), url: location.href });
       case 'get-selection':
         return reply(readSelection());
@@ -45,13 +45,17 @@
 
   function applyMode(mode) {
     lookupOn = Boolean(mode?.lookup);
-    setReading(Boolean(mode?.reading));
+    setReading(Boolean(mode?.reading) && sameSite(mode.origin));
   }
 
-  // ---------- Selections ----------
+  // A reading session belongs to the site it started on.
+  const sameSite = (origin) => !origin || origin === location.origin;
 
-  document.addEventListener('pointerup', (e) => e.button === 0 && scheduleLookup(), true);
-  document.addEventListener('keyup', (e) => (e.shiftKey || e.key === 'Shift') && scheduleLookup(), true);
+  // ---------- Selections ----------
+  // Real input only (isTrusted): the page's own scripts can't fake a selection to spend lookups.
+
+  document.addEventListener('pointerup', (e) => e.isTrusted && e.button === 0 && scheduleLookup(), true);
+  document.addEventListener('keyup', (e) => e.isTrusted && (e.shiftKey || e.key === 'Shift') && scheduleLookup(), true);
 
   function scheduleLookup() {
     if (!lookupOn) return;
@@ -128,7 +132,8 @@
   function capturePages() {
     if (!alive()) return setReading(false);
     if (document.hidden) return;
-    const pages = (document.getElementById('BookReader') ? visibleBookPages() : [articlePage()]).filter(Boolean);
+    // a two-page spread with room to spare; a page that fakes hundreds of "pages" gets four per round
+    const pages = (document.getElementById('BookReader') ? visibleBookPages() : [articlePage()]).filter(Boolean).slice(0, 4);
     const t = Date.now();
     for (const page of pages) {
       if (sent.has(page.key)) continue;

@@ -214,8 +214,18 @@ try {
     await panel.shot(name, opts);
     await activate(bookTab);
   };
-  // Select words on a page of the book (in the page's own world) and release the mouse.
-  const select = (page, first, last, { startOffset = 0, endOffset = null } = {}) =>
+  // A real key press (trusted input): Shift up is one of the two gestures the content script listens to.
+  await book.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  const pressShift = async () => {
+    await book.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16, modifiers: 8 });
+    await book.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16, modifiers: 0 });
+  };
+  // Select words on a page of the book (in the page's own world), then a real Shift press.
+  const select = async (...args) => {
+    await setSelection(...args);
+    await pressShift();
+  };
+  const setSelection = (page, first, last, { startOffset = 0, endOffset = null } = {}) =>
     book.eval(`(() => {
       const words = [...document.querySelectorAll('.pagediv${page} .BRparagraphElement:not(.ocr-role-header-footer) .BRwordElement')];
       const a = words.findIndex((w) => w.textContent === ${JSON.stringify(first)});
@@ -225,10 +235,12 @@ try {
       r.setStart(words[a].firstChild, ${startOffset});
       r.setEnd(words[b].firstChild, ${endOffset ?? 'words[b].textContent.length'});
       const s = getSelection(); s.removeAllRanges(); s.addRange(r);
-      document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
       return true;
     })()`);
-  const unselect = () => book.eval("getSelection().removeAllRanges(); document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 })); true");
+  const unselect = async () => {
+    await book.eval('getSelection().removeAllRanges(), true');
+    await pressShift();
+  };
   const cardInfo = `(c) => c && { subject: (c.querySelector('.term')?.firstChild?.textContent || c.querySelector('.quote')?.textContent || c.querySelector('.headline')?.textContent || '').trim(), kind: c.querySelector('.kind')?.textContent, meta: c.querySelector('.meta')?.textContent || '', busy: c.getAttribute('aria-busy') === 'true', error: c.querySelector('.error')?.textContent || '', more: !!c.querySelector('.more'), flash: c.classList.contains('flash') }`;
   const cards = () => panel.eval(`[...document.querySelectorAll('#feed .card')].map(${cardInfo})`);
   const waitCard = (subject, timeout) =>
@@ -281,6 +293,17 @@ try {
     check('selecting the same text again flashes the card instead of asking again', after.length === before && (await calls('/api/explain')).length === explains && u.flash);
   });
 
+  await step('forged selection events', async () => {
+    const explains = (await calls('/api/explain')).length;
+    await setSelection(1, 'daughters.', 'daughters.');
+    await book.eval("document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 })), true"); // what a page's own script could do
+    await sleep(1200);
+    const forged = (await calls('/api/explain')).length === explains && !(await cards()).some((c) => c.subject === 'daughters.');
+    await pressShift(); // a real key press with the same selection
+    const real = await waitCard('daughters.');
+    check('a page script faking a selection is ignored; real input works', forged && real.kind === 'Word');
+  });
+
   await step('more detail', async () => {
     const card = "[...document.querySelectorAll('#feed .card')].find((c) => c.querySelector('.term')?.firstChild?.textContent === 'universally')";
     await panel.eval(`${card}.querySelector('.card-actions .btn').click(), true`);
@@ -317,7 +340,7 @@ try {
     await panel.waitFor("!['', '__new'].includes(document.querySelector('#bookSelect').value)", 'book to be selected');
     await sleep(300);
     const lookups = await storage('lookups');
-    check('new book: lookups made before choosing a book are kept in it', lookups?.length === 6 && lookups.every((l) => l.bookId), `${lookups?.length} saved`);
+    check('new book: lookups made before choosing a book are kept in it', lookups?.length === 7 && lookups.every((l) => l.bookId), `${lookups?.length} saved`);
   });
 
   // ---------- 4. Reading session ----------
@@ -333,6 +356,15 @@ try {
     await select(1, 'rightful', 'property'); // a lookup during the session
     await waitCard('rightful property');
     await click(panel, '#tabRead');
+    // Following a link to another site in the same tab: nothing is captured there.
+    await book.send('Page.navigate', { url: BOOK_URL.replace('127.0.0.1', 'localhost') });
+    await book.waitFor("location.hostname === 'localhost' && document.readyState === 'complete' && typeof flip === 'function'", 'the other site');
+    await book.eval('flip(2), true');
+    await sleep(7500);
+    const elsewhere = await panel.eval("document.querySelectorAll('#liveTrail > li').length");
+    check('reading session stays on the site it started on (another site in the same tab sends nothing)', elsewhere === 2, `${elsewhere} notes`);
+    await book.send('Page.navigate', { url: BOOK_URL });
+    await book.waitFor("location.hostname === '127.0.0.1' && document.readyState === 'complete' && typeof flip === 'function'", 'the book again');
     await book.eval('flip(2), true');
     await trail(4);
     await book.eval('flip(4), true');
@@ -395,10 +427,16 @@ try {
       const m = await lib.waitFor("document.querySelectorAll('.map .trail > li').length", 'map');
       check('library: the book map lists every page note', m === 5, `${m} lines`);
       await lib.shot('12-library-map', { full: true });
+      await lib.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+      await sleep(200);
+      const narrow = await lib.eval('document.documentElement.scrollWidth <= innerWidth');
+      check('library: narrow window has no sideways scrolling', narrow);
+      await lib.shot('19-library-narrow');
+      await lib.send('Emulation.setDeviceMetricsOverride', { ...LIB_SIZE, deviceScaleFactor: 1, mobile: false });
       await clickText(lib, '.lib-main .tabs button', 'Lookups');
       const n = await lib.waitFor("document.querySelectorAll('.rows .row-item').length", 'lookup rows');
       await click(lib, '.rows .row-item');
-      check('library: lookups list', n === 7, `${n} rows`);
+      check('library: lookups list', n === 8, `${n} rows`);
       await lib.shot('13-library-lookups');
     });
 
@@ -445,12 +483,31 @@ try {
       const books = await storage('books');
       check('library: rename works; closing the delete dialog without choosing keeps the book', books.length === 1 && books[0].title === 'Pride and Prejudice');
     });
+
+    await step('restore is cleaned', async () => {
+      const r = await lib.eval(`(async () => {
+        const { importBackup } = await import(new URL('lib/store.js', location.href).href);
+        await importBackup({ app: 'contextual-learning-extension',
+          books: [{ id: 'imported-book', title: 'Imported' }, { id: 'bad id"]', title: 'Bad' }],
+          lookups: [{ id: 'evil-1', bookId: 'imported-book', type: 'x);background:url(https://attacker.example/x)', text: 'the', url: 'javascript:alert(1)' },
+                    { id: 'evil-2', type: 'word', text: 'ok', url: 'https://example.org/ok', examples: 'not a list' }],
+          sessions: [{ id: 'evil-s', pages: [{ label: 'p', gist: 'g', url: 'data:text/html,hi' }] }],
+          reviews: { k: { box: 99, due: 1 } } });
+        const d = await chrome.storage.local.get(null);
+        const l1 = d.lookups.find((l) => l.id === 'evil-1'), l2 = d.lookups.find((l) => l.id === 'evil-2'), s = d.sessions.find((x) => x.id === 'evil-s');
+        return { badBook: d.books.some((b) => b.id === 'bad id"]'), okBook: d.books.some((b) => b.id === 'imported-book'), t1: l1?.type, u1: l1?.url, u2: l2?.url, ex2: l2?.examples, pageUrl: s?.pages[0].url, box: d.reviews.k?.box };
+      })()`);
+      const ok = !r.badBook && r.okBook && r.t1 === 'sentence' && r.u1 === '' && r.u2 === 'https://example.org/ok' && Array.isArray(r.ex2) && !r.ex2.length && r.pageUrl === '' && r.box === 4;
+      check('restore: a crafted backup is cleaned (bad ids, unknown types, non-web links, bad numbers)', ok, ok ? '' : JSON.stringify(r));
+    });
   }
 
   // ---------- 7. Server down, then back ----------
   await step('server offline', async () => {
     await stopApi();
     await click(panel, '#tabLookup');
+    await activate(bookTab); // the library tab is in front; selections only count in the tab you're reading
+    await sleep(300);
     await unselect();
     await select(1, 'wife.', 'wife.');
     const c = await waitCard('wife.');

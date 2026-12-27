@@ -3,7 +3,7 @@
 import { api, friendly, health } from './lib/api.js';
 import { readPages, recapMarkdown, renderRecap } from './lib/recap.js';
 import { addBook, deleteLookups, findCachedLookup, getAll, migrate, norm, now, onStoreChange, saveLookup, saveSession, setCurrentBook, setSettings, uid } from './lib/store.js';
-import { $, applyTheme, clock, copyText, formatDate, h, icon, KINDS, plural, richText, speak, timeAgo, toast } from './lib/ui.js';
+import { $, applyTheme, clock, copyText, formatDate, h, httpUrl, icon, KINDS, plural, richText, speak, timeAgo, toast } from './lib/ui.js';
 
 const el = Object.fromEntries(
   ['bookPicker', 'bookSelect', 'statusDot', 'settingsBtn', 'newBook', 'newTitle', 'newAuthor', 'newCancel', 'settings', 'langSeg', 'autoLookup', 'themeSeg', 'serverUrl', 'serverInfo', 'openLibrary', 'notice', 'tabLookup', 'tabRead', 'readClock', 'viewLookup', 'viewRead', 'feed', 'feedEmpty', 'askForm', 'askInput'].map((id) => [id, document.getElementById(id)]),
@@ -55,19 +55,41 @@ async function init() {
 
 // ---------- Messages from content scripts ----------
 
-const modeFor = (tabId) => ({ lookup: state.settings.autoLookup, reading: !!state.session && !state.session.ending && state.session.tabId === tabId });
+// A session stays on the tab *and* the site it started on: following a link to your webmail sends nothing.
+const readingFor = (tabId, origin) => {
+  const s = state.session;
+  return !!s && !s.ending && s.tabId === tabId && (!origin || origin === s.origin);
+};
+const modeFor = (tabId, origin) => ({ lookup: state.settings.autoLookup, reading: readingFor(tabId, origin), origin: state.session?.origin || null });
 
 function onMessage(msg, sender, reply) {
   const tab = sender.tab;
   if (!tab || tab.windowId !== state.windowId) return false; // another window has its own panel
-  if (msg.type === 'hello') reply(modeFor(tab.id));
+  if (msg.type === 'hello') reply(modeFor(tab.id, sender.origin));
   else if (msg.type === 'lookup') {
-    reply({ ok: true });
-    runLookup(msg);
+    const ok = tab.active && state.settings.autoLookup && lookupBudget(); // the tab in front, when auto-explain is on
+    reply({ ok });
+    if (ok) runLookup(msg);
   } else if (msg.type === 'page') {
-    const ok = modeFor(tab.id).reading;
+    const ok = readingFor(tab.id, sender.origin) && roomForPage();
     reply({ ok });
     if (ok) addPage(msg);
+  }
+  return false;
+}
+
+// Selections from pages: at most 20 a minute, whatever a page tries.
+const recentLookups = [];
+function lookupBudget() {
+  const t = Date.now();
+  while (recentLookups.length && t - recentLookups[0] > 60_000) recentLookups.shift();
+  if (recentLookups.length < 20) {
+    recentLookups.push(t);
+    return true;
+  }
+  if (t - (state.budgetToastAt || 0) > 60_000) {
+    state.budgetToastAt = t;
+    toast('Paused: more than 20 lookups in a minute.');
   }
   return false;
 }
@@ -124,7 +146,7 @@ function renderEmpty() {
 
 function putCard(card) {
   const node = cardEl(card);
-  const old = el.feed.querySelector(`[data-id="${card.id}"]`);
+  const old = el.feed.querySelector(`[data-id="${CSS.escape(card.id)}"]`);
   if (old) old.replaceWith(node);
   else el.feed.prepend(node);
   renderEmpty();
@@ -132,13 +154,13 @@ function putCard(card) {
 
 function dropCard(card) {
   state.cards = state.cards.filter((c) => c !== card);
-  el.feed.querySelector(`[data-id="${card.id}"]`)?.remove();
+  el.feed.querySelector(`[data-id="${CSS.escape(card.id)}"]`)?.remove();
   if (!state.cards.some((c) => c.past)) $('#pastDivider')?.remove();
   renderEmpty();
 }
 
 function flash(id) {
-  const node = el.feed.querySelector(`[data-id="${id}"]`);
+  const node = el.feed.querySelector(`[data-id="${CSS.escape(id)}"]`);
   if (!node) return;
   node.classList.remove('flash');
   void node.offsetWidth;
@@ -159,8 +181,8 @@ function cardEl(c) {
         : h('h3', { class: 'term' }, c.text, c.ipa && h('span', { class: 'ipa' }, c.ipa));
   return h(
     'article',
-    { class: 'card', dataset: { id: c.id }, style: `--kind: var(--k-${c.type || 'qa'})`, 'aria-busy': loading ? 'true' : null },
-    h('header', { class: 'card-head' }, h('span', { class: 'kind' }, loading ? (c.type === 'qa' ? 'Thinking…' : 'Explaining…') : KINDS[c.type] || 'Note'), meta && h('span', { class: 'meta' }, meta)),
+    { class: 'card', dataset: { id: c.id }, style: `--kind: var(--k-${Object.hasOwn(KINDS, c.type) ? c.type : 'qa'})`, 'aria-busy': loading ? 'true' : null },
+    h('header', { class: 'card-head' }, h('span', { class: 'kind' }, loading ? (c.type === 'qa' ? 'Thinking…' : 'Explaining…') : (Object.hasOwn(KINDS, c.type) && KINDS[c.type]) || 'Note'), meta && h('span', { class: 'meta' }, meta)),
     subject,
     loading && h('div', { class: 'skeleton', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
     c.status === 'error' &&
@@ -527,7 +549,7 @@ async function resumeSession() {
   state.session = draft;
   draft.pages.filter((p) => p.status === 'digesting').forEach(digest);
   if (!draft.ending) {
-    chrome.tabs.sendMessage(draft.tabId, { type: 'reading', on: true }).catch(() => {});
+    chrome.tabs.sendMessage(draft.tabId, { type: 'reading', on: true, origin: draft.origin }).catch(() => {});
     startClock();
   }
 }
@@ -620,7 +642,7 @@ async function startSession() {
   }
   hideNotice('page');
   state.recapView = null;
-  state.session = { id: uid(), bookId: state.bookId, tabId: tab.id, title: reply.title || '', url: reply.url || '', startedAt: now(), plannedMin: state.settings.focusMinutes, pages: [], lookupIds: [] };
+  state.session = { id: uid(), bookId: state.bookId, tabId: tab.id, origin: new URL(reply.url).origin, title: reply.title || '', url: reply.url || '', startedAt: now(), plannedMin: state.settings.focusMinutes, pages: [], lookupIds: [] };
   saveDraft();
   startClock();
   renderRead();
@@ -701,21 +723,54 @@ function addPage(msg) {
   digest(page);
 }
 
-function digest(page) {
+const MAX_PAGES = 200;
+function roomForPage() {
   const s = state.session;
+  if (s.pages.length < MAX_PAGES) return true;
+  if (!s.full) {
+    s.full = true;
+    toast(`This session has ${MAX_PAGES} pages. Finish it to get the recap.`);
+  }
+  return false;
+}
+
+// Two page notes at a time: enough for a two-page spread, never a burst.
+const digestQueue = [];
+let digesting = 0;
+
+function digest(page) {
   page.status = 'digesting';
   rerenderSession();
-  page.job = api('/api/digest', { text: page.text, label: page.label, title: currentBook()?.title || s?.title || '', language: state.settings.language }, { timeout: 60_000 })
+  page.job = new Promise((done) => digestQueue.push(() => runDigest(page).finally(done)));
+  pumpDigests();
+  return page.job;
+}
+
+function pumpDigests() {
+  while (digesting < 2 && digestQueue.length) {
+    digesting += 1;
+    digestQueue
+      .shift()()
+      .finally(() => {
+        digesting -= 1;
+        pumpDigests();
+      });
+  }
+}
+
+function runDigest(page) {
+  const s = state.session;
+  return api('/api/digest', { text: page.text, label: page.label, title: currentBook()?.title || s?.title || '', language: state.settings.language }, { timeout: 60_000 })
     .then((r) => {
       delete r._degraded;
       Object.assign(page, r, { status: r.skip ? 'skipped' : 'done' });
+      delete page.text; // the note is kept, the page text is not
     })
     .catch((e) => Object.assign(page, { status: 'error', error: friendly(e) }))
     .finally(() => {
       saveDraft();
       rerenderSession();
     });
-  return page.job;
 }
 
 function rerenderSession() {
@@ -829,7 +884,7 @@ function recapView(session) {
       lookups,
       onOpenPage: async (p) => {
         const tab = await activeTab();
-        if (tab) chrome.tabs.update(tab.id, { url: p.url });
+        if (tab && httpUrl(p.url)) chrome.tabs.update(tab.id, { url: p.url });
       },
     }),
     h(

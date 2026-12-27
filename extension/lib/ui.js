@@ -100,6 +100,9 @@ export function timeAgo(iso) {
   return formatDate(iso);
 }
 
+/** Only web addresses are opened or linked; anything else (javascript:, data:, chrome:) becomes ''. */
+export const httpUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : '');
+
 export const formatDate = (iso) => new Date(iso).toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' }); // same language as the UI
 
 export function formatDuration(ms) {
