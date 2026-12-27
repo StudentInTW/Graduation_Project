@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Library · Reading Helper</title>
+    <link rel="stylesheet" href="ui.css" />
+  </head>
+  <body class="lib-page">
+    <header class="lib-top">
+      <h1>Library</h1>
+      <input type="search" id="search" placeholder="Search lookups and page notes" aria-label="Search lookups and page notes" />
+      <div class="menu">
+        <button class="btn" id="exportBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="exportMenu">Export</button>
+        <div class="menu-list" id="exportMenu" role="menu" hidden>
+          <button type="button" role="menuitem" data-act="md">This book as Markdown notes</button>
+          <button type="button" role="menuitem" data-act="csv">This book's lookups as CSV</button>
+          <button type="button" role="menuitem" data-act="print">Print / save as PDF</button>
+          <button type="button" role="menuitem" data-act="json">Full backup (JSON)</button>
+          <button type="button" role="menuitem" data-act="import">Restore from backup…</button>
+        </div>
+      </div>
+      <input type="file" id="importFile" accept="application/json,.json" hidden />
+    </header>
+    <div class="lib">
+      <nav class="lib-nav" id="libNav" aria-label="Library"></nav>
+      <main class="lib-main" id="libMain"></main>
+    </div>
+    <dialog id="dialog"></dialog>
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+    <script type="module" src="library.js"></script>
+  </body>
+</html>
