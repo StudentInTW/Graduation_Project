@@ -4,7 +4,7 @@
 畢業專題 Contextual Learning Extension 的 v2 全面升級：可換 LLM、UI／UX 改版、閱讀模式改成「先回想，再回顧」。期限：未定（沒問）。
 
 ## 現況
-- 分支 `upgrade/v2` 有 6 個本機 commit，**沒有 push**。
+- 全部在分支 `upgrade/v2` 的本機 commit（`git log main..upgrade/v2` 可看），**沒有 push**。
 - mock 模式全過（commit `01e2f49` 的乾淨副本）：伺服器測試 20/20、評估集 12/12、e2e 33/33。
 - 還沒測：真實 LLM（沒金鑰），以及右鍵選單、Alt+Shift+E、真的側邊面板（要手動試）。
 - 安全審查 7 項已修。舊的 OpenAI 金鑰曾寫死在 OneDrive 同步的 `server.js`：已從檔案移除、從未進 git，但**還沒撤銷**。
