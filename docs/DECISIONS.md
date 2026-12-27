@@ -54,6 +54,19 @@
 - **沒選**：非 mock 模式強制要填（較安全，但第一次設定多一個坑）。
 - **何時重審**：裝了不熟的擴充、或要在共用電腦上展示時。
 
+## 2026-12-27｜先用 OpenAI 剩下的額度測，測完再上架
+
+- **決定**（Harry）：先不上架，用 OpenAI 剩下的額度接真模型測。
+- **配合的準備**：存金鑰不顯示的腳本、免費的模型清單檢查、token 用量顯示，讓有限的額度看得到花在哪。
+- **何時重審**：check 和 eval 都過、在 archive.org 試讀過之後。
+
+## 2026-12-27｜OpenAI 推理型模型送 reasoning_effort，模型不收就自動拿掉
+
+- **決定**：OpenAI 官方 API 對推理型模型送 `reasoning_effort`（查字等任務 low、回顧 medium）；名稱以 `gpt-3`、`gpt-4`、`chatgpt` 開頭或含 `-chat` 的不送。模型回 400 說不支援某個選用參數（`reasoning_effort`、`response_format`）時，拿掉重送，之後這個模型都不送。任務 token 上限提高到 2000（回顧 6000），因為推理 token 也算在上限裡；上限只是天花板，用多少付多少。
+- **理由**：可用的值依模型而定（none／minimal／low／medium／high／xhigh），而且新模型一直出〔推論：依 OpenAI 文件的搜尋摘要，沒開原文〕。目前有哪些模型，第三方網站互相矛盾，寫死清單一定過時；改由 `npm run check` 直接問 OpenAI 這把金鑰能用哪些。
+- **沒選**：(a) 不送、用模型預設：gpt-5 系列預設 medium，查字會變慢，舊的 1500 token 上限可能被推理用光，變成空白卡片。(b) 只對名單內的模型送：新模型一出就漏。
+- **何時重審**：Harry 跑完真模型的 eval，看延遲和 token 數再調 `LLM_EFFORT`。
+
 ## 2026-12-27｜e2e 用 Chrome 122 + DevTools Protocol，把面板開成分頁
 
 - **決定**：`tools/e2e/run.mjs` 用系統上的 Chrome 122 headless 載入擴充功能、mock 伺服器、仿 archive.org 的假書頁。
