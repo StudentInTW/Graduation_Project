@@ -123,7 +123,10 @@ test('openai: max_completion_tokens, JSON mode, and reasoning effort only for re
   assert.equal(seen[0].path, '/chat/completions');
   assert.equal(reasoning.max_completion_tokens, 2000);
   assert.equal('max_tokens' in reasoning, false);
-  assert.deepEqual(reasoning.response_format, { type: 'json_object' });
+  assert.equal(reasoning.response_format.type, 'json_schema');
+  assert.equal(reasoning.response_format.json_schema.strict, true);
+  assert.deepEqual(reasoning.response_format.json_schema.schema.required, ['type', 'headline', 'body', 'examples', 'related', 'ipa']);
+  assert.deepEqual(override.response_format.json_schema.schema.properties.questions.items.required, ['q', 'a']);
   assert.equal(reasoning.reasoning_effort, 'low');
   assert.equal('temperature' in reasoning, false);
   assert.equal('reasoning_effort' in plain, false);

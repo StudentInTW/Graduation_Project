@@ -151,7 +151,13 @@ async function openai({ provider, model, key, base, jsonMode, turnedDown, system
   // Reasoning tokens count against max_completion_tokens, so the task limits leave room for them.
   body[official ? 'max_completion_tokens' : 'max_tokens'] = maxTokens;
   if (official && effort && !NON_REASONING.test(model)) body.reasoning_effort = effort;
-  if (schema && (jsonMode ? jsonMode === '1' : official)) body.response_format = { type: 'json_object' };
+  // Official OpenAI gets the exact schema (structured outputs), so the model cannot rename keys;
+  // look-alike services get plain JSON mode, which more of them support.
+  if (schema && (jsonMode ? jsonMode === '1' : official)) {
+    body.response_format = official
+      ? { type: 'json_schema', json_schema: { name: 'reply', strict: true, schema: strictSchema(schema) } }
+      : { type: 'json_object' };
+  }
   const refused = turnedDown.get(model) ?? new Set();
   for (const p of refused) delete body[p];
   const url = `${base || BASES.openai}/chat/completions`;

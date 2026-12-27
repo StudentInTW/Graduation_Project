@@ -119,7 +119,7 @@ Write a study note for this page in ${lang(i.language)}.
 - "skip": true if the page has no real reading content (cover, blank, contents, index, copyright, library stamps); otherwise false.
 - "gist": one sentence, at most 25 words: what happens or what is argued on this page.
 - "points": up to 3 things worth remembering, at most 15 words each. Fewer is better.
-- "terms": up to 3 names or terms that matter here, each with a note of at most 10 words.
+- "terms": up to 3 names or terms that matter here, each as {"term": the name or term, "note": at most 10 words}.
 - "question": one recall question answerable from this page ("q"), with a short answer ("a").
 If skip is true, leave the other fields empty.
 JSON keys: skip, gist, points, terms, question.`,
@@ -145,7 +145,7 @@ ${i.lookups.length ? `They looked up: <data kind="lookups">${i.lookups.join(' | 
 - "title": at most 8 words.
 - "overview": 2–3 sentences: what this part was about and how it moved.
 - "takeaways": up to 4 points worth keeping, at most 20 words each.
-- "questions": 3 recall questions that mix different pages and are answerable from the notes, each with a short answer.
+- "questions": 3 recall questions that mix different pages and are answerable from the notes, each as {"q": the question, "a": a short answer}.
 JSON keys: title, overview, takeaways, questions.`,
     fallback: (raw) => ({ overview: raw }),
   },
