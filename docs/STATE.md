@@ -7,7 +7,8 @@
 - 全部在分支 `upgrade/v2` 的本機 commit（`git log main..upgrade/v2` 可看），**沒有 push**。Harry 決定先用 OpenAI 剩下的額度測，測完再談上架。
 - **真的 OpenAI 接通了**：`gpt-5.4-mini`，eval 12/12，p50 1.8 s，一輪約 US$0.012（見 LEDGER）。第一次 11/12，recap 題目被丟掉，已修（`a86faea`：OpenAI 改用固定格式回答）。
 - mock 模式全過：伺服器測試 26/26、mock eval 12/12（`a86faea`）；e2e 33/33（`418bec9`，之後只改伺服器的提示詞和 OpenAI 請求格式，沒重跑）。
-- 還沒測：真模型下的擴充功能實機（archive.org 閱讀模式、右鍵選單、Alt+Shift+E、側邊面板）。
+- 實機（Harry 用 **Edge**、筆電觸控板，2026-12-27）：側邊面板、連線綠點、archive.org 選句子出解釋卡片都正常（截圖）。**PDF 不行**：Edge 內建 PDF 檢視器裡選字沒反應，右鍵選單也沒有「Explain」。要支援 PDF 得做自己的閱讀頁（PDF.js），等 Harry 決定。
+- 還沒測：閱讀模式、回顧流程、Alt+Shift+E。
 - 舊的 OpenAI 金鑰曾寫死在 OneDrive 同步的 `server.js`：已從檔案移除、從未進 git。Harry 已存新金鑰；舊的有沒有撤銷**未確認**。
 
 ## 下一步
