@@ -1,0 +1,92 @@
+[
+  {
+    "id": "word-in-context",
+    "task": "explain",
+    "input": { "text": "meticulous", "context": "She kept meticulous records of every expense, down to the last penny." },
+    "expect": { "type": "word", "nonEmpty": ["headline", "examples"] }
+  },
+  {
+    "id": "phrase",
+    "task": "explain",
+    "input": { "text": "took it for granted", "context": "He took it for granted that she would accept his proposal." },
+    "expect": { "type": "phrase", "nonEmpty": ["headline"] }
+  },
+  {
+    "id": "sentence",
+    "task": "explain",
+    "input": { "text": "It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife." },
+    "expect": { "type": "sentence", "nonEmpty": ["headline", "body"] }
+  },
+  {
+    "id": "paragraph",
+    "task": "explain",
+    "input": { "text": "\"My dear Mr. Bennet,\" said his lady to him one day, \"have you heard that Netherfield Park is let at last?\" Mr. Bennet replied that he had not. \"But it is,\" returned she; \"for Mrs. Long has just been here, and she told me all about it.\"" },
+    "expect": { "type": "paragraph", "nonEmpty": ["headline", "body"] }
+  },
+  {
+    "id": "entity",
+    "task": "explain",
+    "input": { "text": "Napoleon Bonaparte", "context": "The officers talked of nothing but the wars of Napoleon Bonaparte." },
+    "expect": { "type": "entity", "nonEmpty": ["headline"] }
+  },
+  {
+    "id": "word-zh",
+    "task": "explain",
+    "input": { "text": "acknowledged", "context": "It is a truth universally acknowledged.", "language": "zh" },
+    "expect": { "type": "word", "nonEmpty": ["headline"] }
+  },
+  {
+    "id": "expand-word",
+    "task": "expand",
+    "input": { "text": "meticulous", "type": "word" },
+    "expect": { "nonEmpty": ["body"] }
+  },
+  {
+    "id": "ask",
+    "task": "ask",
+    "input": { "question": "What is the difference between meticulous and careful?", "context": [{ "text": "meticulous", "note": "very careful about small details" }] },
+    "expect": { "nonEmpty": ["answer"] }
+  },
+  {
+    "id": "digest-story-page",
+    "task": "digest",
+    "input": {
+      "label": "p. 1",
+      "title": "Pride and Prejudice",
+      "text": "It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife. However little known the feelings or views of such a man may be on his first entering a neighbourhood, this truth is so well fixed in the minds of the surrounding families, that he is considered the rightful property of some one or other of their daughters. \"My dear Mr. Bennet,\" said his lady to him one day, \"have you heard that Netherfield Park is let at last?\" Mr. Bennet replied that he had not. \"But it is,\" returned she; \"for Mrs. Long has just been here, and she told me all about it.\" Mr. Bennet made no answer. \"Do you not want to know who has taken it?\" cried his wife impatiently."
+    },
+    "expect": { "skip": false, "nonEmpty": ["gist", "question"] }
+  },
+  {
+    "id": "digest-front-matter",
+    "task": "digest",
+    "input": { "label": "#2", "text": "NEW YORK PUBLIC LIBRARY. THE BRANCH LIBRARIES. Austen E310127" },
+    "expect": { "skip": true }
+  },
+  {
+    "id": "recap",
+    "task": "recap",
+    "input": {
+      "title": "Pride and Prejudice",
+      "pages": [
+        { "label": "p. 1", "gist": "Mrs. Bennet tells her husband that a rich young man, Mr. Bingley, has rented Netherfield Park.", "points": ["She hopes he will marry one of their daughters."] },
+        { "label": "p. 2", "gist": "Mr. Bennet teases his wife but has already visited Mr. Bingley.", "points": ["The family is delighted."] },
+        { "label": "p. 3", "gist": "At the ball, Mr. Darcy refuses to dance and offends Elizabeth.", "points": ["Bingley admires Jane."] }
+      ],
+      "lookups": ["acknowledged", "Netherfield Park"]
+    },
+    "expect": { "nonEmpty": ["title", "overview", "takeaways", "questions"] }
+  },
+  {
+    "id": "recall-check",
+    "task": "recall",
+    "input": {
+      "recall": "A rich man moves into the neighbourhood and Mrs. Bennet wants him to marry a daughter.",
+      "pages": [
+        { "label": "p. 1", "gist": "Mrs. Bennet tells her husband that a rich young man, Mr. Bingley, has rented Netherfield Park.", "points": [] },
+        { "label": "p. 3", "gist": "At the ball, Mr. Darcy refuses to dance and offends Elizabeth.", "points": [] }
+      ]
+    },
+    "expect": { "nonEmpty": ["covered", "tip"] }
+  }
+]
