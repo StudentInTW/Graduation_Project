@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reading Helper</title>
+    <link rel="stylesheet" href="ui.css" />
+  </head>
+  <body class="panel">
+    <header class="topbar">
+      <label class="book-picker" id="bookPicker">
+        <span class="sr-only">Book you are reading</span>
+        <select id="bookSelect"></select>
+      </label>
+      <span id="statusDot" class="status-dot" role="img" aria-label="Server status"></span>
+      <button id="settingsBtn" class="icon-btn" type="button" aria-label="Settings" title="Settings" aria-expanded="false" aria-controls="settings"></button>
+    </header>
+
+    <form id="newBook" class="sheet" hidden autocomplete="off">
+      <h2>New book</h2>
+      <label class="field"><span>Title</span><input type="text" id="newTitle" required maxlength="120" /></label>
+      <label class="field"><span>Author <span class="muted">(optional)</span></span><input type="text" id="newAuthor" maxlength="80" /></label>
+      <div class="row">
+        <button type="button" class="btn" id="newCancel">Cancel</button>
+        <button type="submit" class="btn primary">Create</button>
+      </div>
+    </form>
+
+    <section id="settings" class="sheet" hidden aria-label="Settings">
+      <div class="field">
+        <span>Explanations in</span>
+        <div class="seg" id="langSeg">
+          <button type="button" data-v="en">English</button>
+          <button type="button" data-v="zh">中文</button>
+          <button type="button" data-v="both">Both</button>
+        </div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="autoLookup" />
+        <span>Explain as soon as I select text<br /><span class="muted small">Otherwise: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>, or right-click → Explain.</span></span>
+      </label>
+      <div class="field">
+        <span>Theme</span>
+        <div class="seg" id="themeSeg">
+          <button type="button" data-v="auto">Auto</button>
+          <button type="button" data-v="light">Light</button>
+          <button type="button" data-v="dark">Dark</button>
+        </div>
+      </div>
+      <label class="field"><span>Server</span><input type="url" id="serverUrl" spellcheck="false" /></label>
+      <p id="serverInfo" class="small muted"></p>
+      <div class="row"><button type="button" class="btn" id="openLibrary">Open library</button></div>
+    </section>
+
+    <div id="notice" class="notice" hidden role="status"></div>
+
+    <nav class="tabs" role="tablist">
+      <button role="tab" type="button" id="tabLookup" aria-selected="true" aria-controls="viewLookup">Look up</button>
+      <button role="tab" type="button" id="tabRead" aria-selected="false" aria-controls="viewRead">Read<span class="count" id="readClock"></span></button>
+    </nav>
+
+    <main>
+      <section class="view" id="viewLookup" role="tabpanel" aria-labelledby="tabLookup">
+        <div id="feed" class="feed" aria-live="polite"></div>
+        <div id="feedEmpty" class="empty" hidden></div>
+      </section>
+      <section class="view" id="viewRead" role="tabpanel" aria-labelledby="tabRead" hidden></section>
+    </main>
+
+    <form id="askForm" class="askbar" autocomplete="off">
+      <label class="sr-only" for="askInput">Ask a question</label>
+      <input type="text" id="askInput" placeholder="Ask about what you're reading…" maxlength="600" />
+      <button type="submit" class="btn primary">Ask</button>
+    </form>
+
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+    <script type="module" src="sidepanel.js"></script>
+  </body>
+</html>

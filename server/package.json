@@ -1,0 +1,18 @@
+{
+  "name": "reading-helper-server",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Local LLM proxy for the Contextual Learning Extension. No dependencies.",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test",
+    "eval": "node eval/run.js",
+    "check": "node scripts/check.js"
+  },
+  "engines": {
+    "node": ">=20.12"
+  }
+}
